@@ -27,6 +27,7 @@ class EnhancedLauncher:ApplicationContext {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out RECT rect);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int width,int height,uint flags);
   [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h,int command);
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [StructLayout(LayoutKind.Sequential)] struct RECT {public int left,top,right,bottom;}
@@ -50,7 +51,7 @@ class EnhancedLauncher:ApplicationContext {
   bool replayRequested,replaying,replayOnly;
   readonly bool detached;
   string rendererFailure;
-  IntPtr foregroundBeforeShow;
+  IntPtr foregroundBeforeShow,foregroundYieldedTo;
   double filmDuration=10;
   double? skippedAt;
   Process app,helper;string exe;bool preflightComplete,launching,started,playing,filmEnded,released,closing,revealAllowed,waitingShown;DateTime helperAttempt=DateTime.MinValue,statusRead=DateTime.MinValue;bool workspaceReady;IntPtr target;
@@ -260,15 +261,33 @@ class EnhancedLauncher:ApplicationContext {
     }
     var foreground=GetForegroundWindow();uint foregroundPid=0;
     if(foreground!=IntPtr.Zero)GetWindowThreadProcessId(foreground,out foregroundPid);
-    bool related=foreground==splash.Handle||foregroundPid==app.Id;
-    if(filmClock.ElapsedMilliseconds>=HandoffPolicy.FocusSettleMs)acquiredFocus|=related;
-    if(HandoffPolicy.FocusLeft(filmClock.Elapsed.TotalMilliseconds,acquiredFocus,foreground!=IntPtr.Zero&&!related,foreground==foregroundBeforeShow)){Release("focus-left");return;}
+    if(!KeepPlayingForFocus(foreground,foregroundPid))return;
     if(replaying){
       if(filmEnded||filmClock.Elapsed.TotalSeconds>=HandoffPolicy.Deadline(filmDuration))Release(filmEnded?"replay-complete":"replay-timeout");
       return;
     }
     if(HandoffPolicy.Release(filmClock.Elapsed.TotalSeconds,filmEnded,canReveal,filmDuration,skippedAt)){Release(filmEnded&&canReveal?"ready":"handoff-timeout");return;}
     if(filmEnded&&!waitingShown&&browser.CoreWebView2!=null){waitingShown=true;trace.Write("waiting-for-workspace");browser.CoreWebView2.ExecuteScriptAsync("window.launcherUI.waiting()");}
+  }
+  bool KeepPlayingForFocus(IntPtr foreground,uint foregroundPid){
+    bool related=foreground==splash.Handle||foregroundPid==app.Id;
+    if(filmClock.ElapsedMilliseconds>=HandoffPolicy.FocusSettleMs)acquiredFocus|=related;
+    if(HandoffPolicy.FocusLeft(filmClock.Elapsed.TotalMilliseconds,acquiredFocus,foreground!=IntPtr.Zero&&!related,foreground==foregroundBeforeShow)){
+      if(replaying){Release("focus-left");return false;}
+      if(foregroundYieldedTo!=foreground){
+        // Let the foreground app cover the splash without ending a cold-start handoff.
+        const uint keepBoundsNoActivate=0x0001|0x0002|0x0010;
+        splash.TopMost=false;
+        if(!SetWindowPos(splash.Handle,foreground,0,0,0,0,keepBoundsNoActivate))
+          SetWindowPos(splash.Handle,new IntPtr(1),0,0,0,0,keepBoundsNoActivate);
+        foregroundYieldedTo=foreground;
+        trace.Write("focus-yielded",new{foregroundPid,workspaceReady});
+      }
+    }else if(related&&foregroundYieldedTo!=IntPtr.Zero){
+      foregroundYieldedTo=IntPtr.Zero;splash.TopMost=true;
+      trace.Write("focus-restored",new{foregroundPid,workspaceReady});
+    }
+    return true;
   }
   void UpdateClient(){
     target=MainWindow();if(target!=IntPtr.Zero&&!windowWasReady){windowWasReady=true;trace.Write("client-window-ready",new{pid=app.Id});}
