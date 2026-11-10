@@ -16,7 +16,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 
 sealed class AppUpdate {
-  internal const string Repository="z-linn/codex-opening";
+  internal const string Repository="z-linn/codex-startup-wallpaper";
   internal const string Home="https://github.com/"+Repository;
   internal const string Releases=Home+"/releases";
   internal const string InstallerName="CodexOpening.exe";

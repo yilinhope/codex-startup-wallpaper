@@ -5,9 +5,9 @@
 <p align="center"><strong>给 Codex 一段开场，也给工作台换个背景。</strong></p>
 <p align="center">Windows x64 · Microsoft Store 版 Codex · 轻量版 EXE / 素材版 ZIP</p>
 <p align="center">
-  <strong><a href="https://github.com/z-linn/codex-opening/releases/latest/download/CodexOpening-Lite.exe">下载轻量版（推荐）</a></strong> ·
-  <a href="https://github.com/z-linn/codex-opening/releases/latest/download/CodexOpening-Full.zip">下载素材版 ZIP</a> ·
-  <a href="https://github.com/z-linn/codex-opening/releases">发布记录</a>
+  <strong><a href="https://github.com/z-linn/codex-startup-wallpaper/releases/latest/download/CodexOpening-Lite.exe">下载轻量版（推荐）</a></strong> ·
+  <a href="https://github.com/z-linn/codex-startup-wallpaper/releases/latest/download/CodexOpening-Full.zip">下载素材版 ZIP</a> ·
+  <a href="https://github.com/z-linn/codex-startup-wallpaper/releases">发布记录</a>
 </p>
 <p align="center">
   <a href="#选择版本">选择版本</a> ·

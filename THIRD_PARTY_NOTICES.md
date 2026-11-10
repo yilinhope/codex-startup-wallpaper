@@ -1,6 +1,6 @@
 # 许可说明
 
-程序源码采用 MPL 2.0，完整条款见随包的 `LICENSE`。可从 [GitHub Releases](https://github.com/z-linn/codex-opening/releases) 下载对应版本的源码（Source code）。
+程序源码采用 MPL 2.0，完整条款见随包的 `LICENSE`。可从 [GitHub Releases](https://github.com/z-linn/codex-startup-wallpaper/releases) 下载对应版本的源码（Source code）。
 
 ## 第三方许可
 
