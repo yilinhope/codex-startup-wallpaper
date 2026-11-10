@@ -18,6 +18,9 @@ $work=Join-Path $repo ('.build\package-'+[Guid]::NewGuid().ToString('N'))
 $stage=Join-Path $work 'payload'
 $dist=if($OutputDirectory){[IO.Path]::GetFullPath($OutputDirectory)}else{Join-Path $repo 'dist'}
 New-Item -ItemType Directory -Path $stage,$dist -Force | Out-Null
+$manifest=Join-Path $dist 'CodexOpening-update.json'
+if(Test-Path -LiteralPath $manifest -PathType Leaf){Remove-Item -LiteralPath $manifest}
+$assets=@()
 $resources=@(
   'dossier-preview.html','dossier-preview.css','dossier-preview.js','dossier-motion.js','dossier-water.js',
   'opening.html','opening.css','opening-video.js',
@@ -40,25 +43,28 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $buildVersion=Join-Path $work 'BuildVersion.cs'
 $buildId=([DateTime]::UtcNow.Ticks).ToString([Globalization.CultureInfo]::InvariantCulture)
-$sources=@('ControlPanel.cs','AboutPage.cs','AppUpdate.cs','WallpaperLibrary.cs','TaskbarIdentity.cs','ShortcutBinding.cs','OpeningMedia.cs','WallpaperEngineVideo.cs','VideoConversion.cs') |
+$sources=@('ControlPanel.cs','ControlPanel.Media.cs','MediaStorage.cs','AboutPage.cs','AppUpdate.cs','WallpaperLibrary.cs','TaskbarIdentity.cs','ShortcutBinding.cs','OpeningMedia.cs','WallpaperEngineVideo.cs','VideoConversion.cs') |
   ForEach-Object { Join-Path $repo ('windows\'+$_) }
 
-# Build Lite before adding the two files used only by Full.
+$zip=Join-Path $work 'opening-payload.zip'
+[IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
 $variants=if($Edition -eq 'Both'){@('Lite','Full')}else{@($Edition)}
 foreach($variant in $variants){
   $lite=$variant -eq 'Lite'
-  if(-not $lite){
-    foreach($asset in @('codex-dragon-dossier-silver.png','codex-dragon-opening.mp4')){
-      Copy-Item -LiteralPath (Join-Path $repo ('assets\'+$asset)) -Destination (Join-Path $stage 'assets')
-    }
-  }
-  $suffix=if($lite){'-lite'}else{''}
+  $suffix=if($lite){'-lite'}else{'-full'}
   $title=if($lite){'Codex Opening Lite'}else{'Codex Opening'}
-  $fileName=if($lite){'CodexOpening-Lite.exe'}else{'CodexOpening.exe'}
-  $zip=Join-Path $repo ('.build\opening-payload'+$suffix+'.zip')
-  if(Test-Path -LiteralPath $zip){Remove-Item -LiteralPath $zip}
-  [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
-  $exe=Join-Path $dist $fileName
+  $fileName=if($lite){'CodexOpening-Lite.exe'}else{'CodexOpening-Full.zip'}
+  $releaseFile=Join-Path $dist $fileName
+  $exe=$releaseFile
+  if(-not $lite){
+    $loose=Join-Path $work 'full'
+    $assetDir=Join-Path $loose 'assets'
+    New-Item -ItemType Directory -Path $assetDir | Out-Null
+    foreach($asset in @('codex-dragon-dossier-silver.png','codex-dragon-opening.mp4')){
+      Copy-Item -LiteralPath (Join-Path $repo ('assets\'+$asset)) -Destination $assetDir
+    }
+    $exe=Join-Path $loose 'CodexOpening.exe'
+  }
   [IO.File]::WriteAllText($buildVersion, @"
 [assembly: System.Reflection.AssemblyTitle("$title")]
 [assembly: System.Reflection.AssemblyVersion("$version.0")]
@@ -72,5 +78,16 @@ foreach($variant in $variants){
   $verify=Start-Process -FilePath $exe -ArgumentList '--verify' -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $verifyLog -RedirectStandardError $errorLog
   if($verify.ExitCode -ne 0){throw ("Embedded package validation failed ($variant): "+(Get-Content $errorLog -Raw))}
   Get-Content $verifyLog
-  Get-FileHash -Algorithm SHA256 -LiteralPath $exe | Select-Object Hash,Path
+  if(-not $lite){
+    $archive=Join-Path $work 'CodexOpening-Full.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($loose,$archive)
+    Move-Item -LiteralPath $archive -Destination $releaseFile -Force
+  }
+  $checksum=Get-FileHash -Algorithm SHA256 -LiteralPath $releaseFile
+  $checksum | Select-Object Hash,Path
+  $assets+=[ordered]@{name=$fileName;size=(Get-Item -LiteralPath $releaseFile).Length;digest='sha256:'+$checksum.Hash.ToLowerInvariant()}
+}
+if($Edition -eq 'Both'){
+  $metadata=[ordered]@{tag_name='v'+$version;assets=$assets}|ConvertTo-Json -Depth 4
+  [IO.File]::WriteAllText($manifest,$metadata)
 }

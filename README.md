@@ -3,10 +3,10 @@
 </p>
 
 <p align="center"><strong>给 Codex 一段开场，也给工作台换个背景。</strong></p>
-<p align="center">Windows x64 · Microsoft Store 版 Codex · 单文件 EXE</p>
+<p align="center">Windows x64 · Microsoft Store 版 Codex · 轻量版 EXE / 素材版 ZIP</p>
 <p align="center">
   <strong><a href="https://github.com/z-linn/codex-opening/releases/latest/download/CodexOpening-Lite.exe">下载轻量版（推荐）</a></strong> ·
-  <a href="https://github.com/z-linn/codex-opening/releases/latest/download/CodexOpening.exe">下载内置素材版</a> ·
+  <a href="https://github.com/z-linn/codex-opening/releases/latest/download/CodexOpening-Full.zip">下载素材版 ZIP</a> ·
   <a href="https://github.com/z-linn/codex-opening/releases">发布记录</a>
 </p>
 <p align="center">
@@ -18,20 +18,20 @@
 
 ## 选择版本
 
-**推荐先用轻量版。** 约 0.57 MiB，开屏、聊天区壁纸和素材导入功能都在。想直接体验内置的龙娘开屏、视频和壁纸，再下载素材版。
+**推荐先用轻量版。** 约 0.60 MiB，开屏、聊天区壁纸和素材导入功能都在。想直接体验内置的龙娘开屏、视频和壁纸，再下载素材版。
 
 | | 轻量版（推荐） | 内置素材版（不建议使用,系个人本地模型测试生成） |
 | :--- | :--- | :--- |
-| **文件** | `CodexOpening-Lite.exe` | `CodexOpening.exe` |
+| **文件** | `CodexOpening-Lite.exe` | `CodexOpening-Full.zip` |
 | **默认开屏** | 光环与扫描效果，无角色图片 | 龙娘档案开屏，可切换为内置视频 |
 | **默认壁纸** | 保持 Codex 原生背景 | 龙娘 |
-| **本版文件大小** | 约 0.57 MiB | 约 56.6 MiB |
+| **本版文件大小** | 约 0.60 MiB | 约 56.5 MiB |
 
-两个版本共用设置、导入素材和快捷方式。切换时先关闭开屏设置，再打开同一发布中的另一个 EXE。素材版的内置视频选择在轻量版会暂时回退为档案开屏。
+素材版请完整解压 ZIP，再打开里面的 `CodexOpening.exe`；保持 `assets` 与 EXE 同级。两个版本共用设置、导入素材和快捷方式，切换前先关闭设置窗口。素材版的内置视频选择在轻量版会暂时回退为档案开屏。
 
 ## 快速上手
 
-1. **打开 EXE。** 在「开屏」选好内容，点「预览动画」。播放时按 `Esc` 可跳过。
+1. **打开 EXE，确认素材目录。** 默认是本次打开的 EXE 旁的 `CodexOpening-Media` 文件夹，可以在弹窗里改选其他位置。在「开屏」可预览动画，播放时按 `Esc` 跳过。
 2. **继续用官方图标。** 开启「自动播放开屏」并保存。「启动与维护」可设置登录 Windows 后运行后台监听。
 3. **给聊天区换壁纸。** 在「壁纸」选素材并保存，完全退出已打开的普通 Codex，再点「增强启动 Codex」。
 
@@ -62,12 +62,14 @@
 
 动态壁纸静音循环。透明度、玻璃效果、正文淡底、底部输入区和左侧栏覆盖可单独调节。壁纸默认只覆盖聊天区。
 
+在「启动与维护 → 素材存储位置」可更改目录。勾选迁移时，会先复制并校验已有素材，再切换位置；不勾选则只改变新素材的保存位置，已有素材仍从旧目录读取。
+
 <details>
 <summary>更新与排查</summary>
 
-- 「关于」会显示版本类型。「检查更新」只查正式发布、下载同类型的 EXE，并校验 SHA-256。无需登录 GitHub，也可从发布页手动下载。
+- 「关于」会显示版本类型。「检查更新」从公开发布页判断最新正式版，无需登录 GitHub。应用下载对应版本的文件，并校验大小和 SHA-256。1.0.0 的素材版首次升级到 ZIP 版时，请从发布页手动下载并完整解压。
 - 增强入口通过回环调试接口应用聊天背景，接口随 Codex 完全退出关闭。官方更新后若壁纸失效，可完全退出再增强启动。
-- 设置、导入素材和快捷方式备份在 `%LOCALAPPDATA%\OpenAI\CodexOpening`；日志可从「启动与维护」打开。
+- 导入素材保存在所选目录。设置、快捷方式备份和日志仍在 `%LOCALAPPDATA%\OpenAI\CodexOpening`。
 
 </details>
 
@@ -76,16 +78,16 @@
 需要 Windows PowerShell 5.1 和 .NET Framework 4.8。构建使用固定版本的 WebView2 SDK，运行时依赖系统的 WebView2 Runtime。
 
 ```powershell
-# 同时构建两个 EXE，输出到 dist
+# 同时构建轻量版 EXE 和素材版 ZIP，输出到 dist
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build-package.ps1
 
 # 只构建轻量版，不需要内置图片或视频
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build-package.ps1 -Edition Lite
 ```
 
-脚本会验证每个 EXE 的内嵌文件。开发回归用 Node.js 22+ 执行 `npm ci` 和 `npm test`；[浏览器回归](package.json) 使用 Microsoft Edge。
+脚本会验证两个 EXE 的程序资源，以及素材版 ZIP 的独立素材。开发回归用 Node.js 22+ 执行 `npm ci` 和 `npm test`；[浏览器回归](package.json) 使用 Microsoft Edge。
 
-发布时同步更新 `package.json` 和 `package-lock.json`，用同一次构建的两个 EXE 创建对应版本的正式 Release。保留表里的附件名，应用才能为各版本找到正确的更新。
+发布时同步更新 `package.json` 和 `package-lock.json`。用同一次双版本构建的 `CodexOpening-Lite.exe`、`CodexOpening-Full.zip` 和 `CodexOpening-update.json` 创建对应的正式 Release（如 `v1.0.1`）。保留这些文件名，应用才能找到并校验对应的更新。
 
 ## 许可
 

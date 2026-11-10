@@ -9,7 +9,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
-import {wallpaperId,wallpaperImages,wallpaperVideoPath} from '../extension/wallpapers.mjs';
+import {builtInAssetsDirectory,mediaRoots,wallpaperId,wallpaperImages,wallpaperVideoPath} from '../extension/wallpapers.mjs';
 import {applyAppearance,installAppearance} from '../extension/appearance.mjs';
 import {openChatChannel} from '../extension/codex-channel.mjs';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -19,6 +19,13 @@ await writeFile(join(state,'wallpapers',name),bytes);
 const id=wallpaperId('custom',name);assert.equal(id,'custom:'+hash);
 for(const value of ['../secret.png','x.png',name+'\n',null])assert.equal(wallpaperId('custom',value),'classic');
 const load=wallpaperImages(root,state),image=await load(id);assert.equal(image,'data:image/png;base64,'+bytes.toString('base64'));
+const selected=join(state,'selected storage');await mkdir(join(selected,'opening-videos'),{recursive:true});
+const roots=mediaRoots(state,{MediaDirectory:selected,PreviousMediaDirectories:[state]});
+assert.equal(await wallpaperImages(root,roots)(id),image,'images left in a previous location are still available');
+const runtime=join(state,'runtime');await mkdir(runtime);
+await writeFile(join(runtime,'built-in-assets.txt'),join(root,'assets'));
+assert.equal(await builtInAssetsDirectory(runtime),join(root,'assets'));
+assert.equal(await wallpaperImages(runtime,roots)('classic'),await load('classic'),'the package can load loose default wallpaper');
 const profile=join(state,'browser-profile');
 const browser=await chromium.launchPersistentContext(profile,{
  headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'msedge',viewport:{width:1000,height:600},
@@ -43,7 +50,10 @@ try{
  const hashOf=bytes=>createHash('sha256').update(bytes).digest('hex');
  const mp4=hashOf(await readFile(source))+'.mp4',videoId=wallpaperId('video',null,mp4);
  await copyFile(source,join(videoDir,mp4));
- const videoPath=await wallpaperVideoPath(state,videoId);
+ assert.equal(await wallpaperVideoPath(roots,videoId),join(videoDir,mp4),'video left in the previous location is still available');
+ await copyFile(source,join(selected,'opening-videos',mp4));
+ const videoPath=await wallpaperVideoPath(roots,videoId);
+ assert.equal(videoPath,join(selected,'opening-videos',mp4),'the chosen location takes precedence after migration');
  await assert.rejects(wallpaperVideoPath(state,wallpaperId('video',null,'../secret.mp4')));
  const videoPage=await browser.newPage();
  await videoPage.goto('about:blank#codex-opening-wallpaper-fixture');

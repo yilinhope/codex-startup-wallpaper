@@ -27,10 +27,15 @@ internal sealed class OpeningPage {
     return kind==CoreWebView2ProcessFailedKind.BrowserProcessExited||
       kind==CoreWebView2ProcessFailedKind.RenderProcessExited||kind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive;
   }
-  internal OpeningPage(CoreWebView2 web,string root,string state,OpeningMedia choice){this.web=web;this.root=root;this.state=state;this.choice=choice.ForPackage(root);}
+  internal OpeningPage(CoreWebView2 web,string root,string state,OpeningMedia choice){this.web=web;this.root=root;this.state=MediaStorage.Read(state).FindRoot(MediaStorage.Videos,choice.FileName);this.choice=choice.Available(this.state).ForPackage(root);}
   internal async Task Prepare(bool managed){
     string setup="window.CODEX_OPENING_PREWARM=true;";
-    if(!File.Exists(OpeningMedia.BuiltInPortrait(root)))setup+="window.CODEX_OPENING_NO_PORTRAIT=true;";
+    bool portrait=File.Exists(OpeningMedia.BuiltInPortrait(root));
+    if(!portrait)setup+="window.CODEX_OPENING_NO_PORTRAIT=true;";
+    if(portrait||choice.Mode==OpeningMedia.Video){
+      web.SetVirtualHostNameToFolderMapping(OpeningMedia.AssetHost,OpeningMedia.BuiltInDirectory(root),CoreWebView2HostResourceAccessKind.DenyCors);
+      setup+="window.CODEX_OPENING_EXTERNAL_ASSETS=true;";
+    }
     if(managed)setup+="window.CODEX_OPENING_HOLD_REVEAL=true;";
     if(choice.Mode!=OpeningMedia.Dossier&&choice.SkipAfterSeconds>0)setup+="window.CODEX_OPENING_SKIP_AFTER_SECONDS="+choice.SkipAfterSeconds.ToString(CultureInfo.InvariantCulture)+";";
     if(choice.Mode==OpeningMedia.Custom){

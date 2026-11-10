@@ -14,7 +14,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
   const skip = document.querySelector('.skip');
   const seek = document.querySelector('#seek');
   const portraits = window.CODEX_OPENING_NO_PORTRAIT ? [] : [...screen.querySelectorAll('img.portrait')];
-  if (portraits.length) for (const image of portraits) image.src = 'assets/codex-dragon-dossier-silver.png';
+  if (portraits.length) for (const image of portraits) image.src = (window.CODEX_OPENING_EXTERNAL_ASSETS?'https://opening-assets.local/':'assets/')+'codex-dragon-dossier-silver.png';
   else screen.dataset.portrait = 'off';
   const host = window.CODEX_OPENING_PREWARM ? window.chrome?.webview : null;
   const status = document.querySelector('.host-status');

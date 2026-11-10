@@ -37,7 +37,7 @@ partial class ControlPanel {
     Action refresh=()=>{
       check.Enabled=work==null;
       install.Enabled=work==null&&release!=null;
-      install.Text=downloaded?"安装并重新打开":"下载更新";
+      install.Text=downloaded?"安装并重新打开":release!=null&&release.Installer==null?"打开发布页":"下载更新";
     };
     Action<string> open=url=>{
       try{using(var browser=Process.Start(new ProcessStartInfo(url){UseShellExecute=true})){}}
@@ -58,26 +58,28 @@ partial class ControlPanel {
        catch(UnauthorizedAccessException){status.Text="未能读取此版本的许可说明。";}
     };
     Func<Func<CancellationToken,Task>,Task> run=async action=>{
-      work=new CancellationTokenSource();refresh();
+      updating=true;work=new CancellationTokenSource();refresh();
       try{await action(work.Token);}
       catch(OperationCanceledException){}
       catch(Exception ex){if(!IsDisposed)status.Text=UpdateError(ex);}
       finally{
-        work.Dispose();work=null;
+        work.Dispose();work=null;updating=false;
         if(!IsDisposed){if(closeWhenDone)Close();else refresh();}
       }
     };
-    check.Click+=async(s,e)=>await run(async token=>{
+    check.Click+=async(s,e)=>{if(changingMedia)return;await run(async token=>{
       if(downloaded)AppUpdate.DiscardInstaller(StateRoot);
       release=null;downloaded=false;status.Text="正在检查 GitHub 正式版…";
       var latest=await Task.Run(()=>AppUpdate.Check(version,token,LiteEdition),token);
       if(IsDisposed||token.IsCancellationRequested)return;
       if(latest==null){status.Text="仓库还没有正式发布版。可打开发布记录查看预览版。";return;}
-      if(latest.Installer==null){status.Text="没有可用更新。GitHub 最新正式版：v"+latest.Version+"。";return;}
-      release=latest;status.Text="发现正式版 v"+latest.Version+"，可以下载更新。";
-    });
+      if(latest.Version<=version){status.Text="没有可用更新。GitHub 最新正式版：v"+latest.Version+"。";return;}
+      release=latest;
+      status.Text="发现正式版 v"+latest.Version+(latest.Installer==null?"，请打开发布页下载。":"，可以下载更新。");
+    });};
     install.Click+=async(s,e)=>{
-      if(release==null||work!=null)return;
+      if(release==null||work!=null||changingMedia)return;
+      if(release.Installer==null){open(AppUpdate.ReleasePage(release.tag_name));return;}
       if(!downloaded){
         await run(async token=>{
           status.Text="正在下载并校验 v"+release.Version+"…";
@@ -87,13 +89,19 @@ partial class ControlPanel {
         });
         return;
       }
-      if(importing()){status.Text="请先完成素材导入，再安装更新。";return;}
-      try{
-        string file=AppUpdate.InstallerPath(StateRoot);
-        AppUpdate.VerifyInstaller(file,release,()=>StartUpdateChild(file,"--apply-update",true));
-        handoff=true;
-      }catch(Exception ex){status.Text=UpdateError(ex);downloaded=false;AppUpdate.DiscardInstaller(StateRoot);refresh();return;}
-      Close();
+      if(importing()){status.Text="请先完成素材操作，再安装更新。";return;}
+      if(AppUpdate.IsArchive(release)&&!MediaDirectoryConfirmed()){
+        status.Text="请先在「启动与维护」选择素材目录，再安装素材版更新。";return;
+      }
+      await run(async token=>{
+        status.Text="正在准备安装 v"+release.Version+"…";
+        try{
+          var file=AppUpdate.InstallerPath(StateRoot,release);
+          var mediaRoot=MediaStorage.Read(StateRoot).Current;
+          await Task.Run(()=>AppUpdate.PrepareInstaller(file,release,mediaRoot,token,entry=>StartUpdateChild(entry,"--apply-update",true)),token);
+          handoff=true;closeWhenDone=true;
+        }catch{downloaded=false;AppUpdate.DiscardInstaller(StateRoot);throw;}
+      });
     };
     FormClosing+=(s,e)=>{
       if(work==null)return;

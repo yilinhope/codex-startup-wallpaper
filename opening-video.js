@@ -74,5 +74,5 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
     if(!window.CODEX_OPENING_PREWARM)beginLaunch();
   },{once:true});
   if(native)loadingTimer=setTimeout(fail,3500);
-  video.src=managedVideo?window.CODEX_OPENING_VIDEO:'assets/codex-dragon-opening.mp4';
+  video.src=managedVideo?window.CODEX_OPENING_VIDEO:(native&&window.CODEX_OPENING_EXTERNAL_ASSETS?'https://opening-assets.local/':'assets/')+'codex-dragon-opening.mp4';
 })();

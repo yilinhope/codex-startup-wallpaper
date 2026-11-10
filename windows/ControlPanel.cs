@@ -21,6 +21,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Codex Opening")]
 class OpeningSettings {int transparency=92;string wallpaper="classic",custom,videoWallpaper;public OpeningSettings(){GlassEnabled=true;SoundEnabled=true;} public bool SoundEnabled {get;set;} public bool Enabled {get;set;} public bool StartWithWindows {get;set;} public bool BackgroundEnabled {get;set;} public bool GlassEnabled {get;set;} public string CustomWallpaper {get{return custom;}set{custom=WallpaperLibrary.ValidName(value)?value:null;}} public string Wallpaper {get{return wallpaper;}set{wallpaper=value=="custom"||value=="video"?value:"classic";}} public int BackgroundTransparency {get{return transparency;}set{transparency=Math.Max(0,Math.Min(100,value));}}
   public string VideoWallpaper {get{return videoWallpaper;}set{videoWallpaper=OpeningMedia.ValidName(value)?value:null;}}
+  public string MediaDirectory {get;set;}
+  public string[] PreviousMediaDirectories {get;set;}
   public bool CoverInput {get;set;}
   public bool CoverSidebar {get;set;}
   public bool ReadingBackdrop {get;set;}
@@ -76,6 +78,7 @@ partial class ControlPanel : Form {
   static readonly string SettingsFile=Path.Combine(StateRoot,"manager-settings.json");
   static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
   static string payloadRoot;
+  static bool packageLocationChanged;
   static Mutex settingsMutex;
   readonly CheckBox enabled=new SwitchControl{Text="启用自动开屏",AccessibleName="启用自动开屏"};
   readonly CheckBox autoStart=new SwitchControl{Text="登录 Windows 后自动运行",AccessibleName="登录 Windows 后自动运行"};
@@ -99,7 +102,7 @@ partial class ControlPanel : Form {
 
   static string GetRun(){using(var k=Registry.CurrentUser.OpenSubKey(RunKey))return k==null?null:k.GetValue(RunName) as string;}
   static OpeningSettings ReadSettings(){
-    if(File.Exists(SettingsFile))return Json.Deserialize<OpeningSettings>(File.ReadAllText(SettingsFile));
+    if(File.Exists(SettingsFile))return new JavaScriptSerializer().Deserialize<OpeningSettings>(File.ReadAllText(SettingsFile));
     return new OpeningSettings{Enabled=GetRun()!=null,StartWithWindows=GetRun()!=null};
   }
   static bool IsOwned(Process p){
@@ -117,7 +120,7 @@ partial class ControlPanel : Form {
   }
   static void WriteSettings(OpeningSettings value){
     Directory.CreateDirectory(StateRoot);
-    var temp=SettingsFile+".tmp";File.WriteAllText(temp,Json.Serialize(value));
+    var temp=SettingsFile+".tmp";File.WriteAllText(temp,new JavaScriptSerializer().Serialize(value));
     if(File.Exists(SettingsFile))File.Replace(temp,SettingsFile,null);else File.Move(temp,SettingsFile);
   }
   static void Apply(OpeningSettings value){
@@ -134,7 +137,7 @@ partial class ControlPanel : Form {
   static byte[] Payload(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("opening-payload.zip")){if(stream==null)throw new Exception("程序资源不完整，请重新下载。");using(var ms=new MemoryStream()){stream.CopyTo(ms);return ms.ToArray();}}}
   static string Hash(byte[] bytes){using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
   static string Extract(){
-    var bytes=Payload();var hash=Hash(bytes);var destination=Path.Combine(InstallRoot,"releases",hash.Substring(0,16));
+    var bytes=Payload();var hash=Hash(bytes);var destination=Path.Combine(InstallRoot,"releases",hash.Substring(0,16)+(LiteEdition?"-lite":"-full"));
     var marker=Path.Combine(destination,".complete");if(File.Exists(marker))return destination;
     Directory.CreateDirectory(destination);
     using(var archive=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
@@ -153,7 +156,20 @@ partial class ControlPanel : Form {
       try{
         try{entered=gate.WaitOne(TimeSpan.FromSeconds(30));}catch(AbandonedMutexException){entered=true;}
         if(!entered)throw new IOException("另一处正在准备 Codex 开屏，请稍后重试。");
-        var directory=Extract();if(install)InstallSelf();return directory;
+        var current=Assembly.GetExecutingAssembly().Location;
+        var assets=!LiteEdition&&install&&!String.Equals(current,InstalledExe,StringComparison.OrdinalIgnoreCase)?
+          OpeningMedia.ValidatePackageAssets(current):null;
+        var directory=Extract();
+        if(assets!=null){
+          var marker=Path.Combine(directory,OpeningMedia.BuiltInMarker);
+          packageLocationChanged=!File.Exists(marker)||!String.Equals(File.ReadAllText(marker),assets,StringComparison.OrdinalIgnoreCase);
+          if(packageLocationChanged){
+            var temp=marker+".tmp";File.WriteAllText(temp,assets);
+            if(File.Exists(marker))File.Replace(temp,marker,null);else File.Move(temp,marker);
+          }
+        }
+        if(install)InstallSelf();
+        return directory;
       }finally{if(entered)gate.ReleaseMutex();}
     }
   }
@@ -193,7 +209,7 @@ partial class ControlPanel : Form {
     if(!ReadSettings().Enabled)return;
     string desired=Path.Combine(payloadRoot,"CodexOpeningObserver.exe");bool current=false;
     foreach(var p in Process.GetProcessesByName("CodexOpeningObserver"))using(p){try{if(IsOwned(p)&&String.Equals(p.MainModule.FileName,desired,StringComparison.OrdinalIgnoreCase))current=true;}catch{}}
-    if(!current){StopObserver();StartObserver(true);}
+    if(!current||packageLocationChanged){StopObserver();StartObserver(true);packageLocationChanged=false;}
   }
   static void CreateShortcut(){
     string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Codex 增强启动.lnk");
@@ -254,6 +270,7 @@ partial class ControlPanel : Form {
     var inputCoverage=Json.Deserialize<OpeningSettings>("{\"CoverInput\":true}");
     var sidebarCoverage=Json.Deserialize<OpeningSettings>("{\"CoverSidebar\":true}");
     if(!inputCoverage.CoverInput||inputCoverage.CoverSidebar||sidebarCoverage.CoverInput||!sidebarCoverage.CoverSidebar)throw new Exception("Wallpaper coverage settings check failed");
+    if(!LiteEdition)OpeningMedia.ValidatePackageAssets(Assembly.GetExecutingAssembly().Location);
     using(var archive=new ZipArchive(new MemoryStream(Payload()),ZipArchiveMode.Read)){
       var required=new System.Collections.Generic.HashSet<string>(new[]{
         "dossier-preview.html","dossier-preview.css","dossier-preview.js","dossier-motion.js","dossier-water.js",
@@ -264,10 +281,6 @@ partial class ControlPanel : Form {
         "CodexOpeningObserver.exe","CodexEnhancedLauncher.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll",
         "licenses/WebView2-LICENSE.txt","licenses/WebView2-NOTICE.txt"
       },StringComparer.Ordinal);
-      if(!LiteEdition){
-        required.Add("assets/codex-dragon-opening.mp4");
-        required.Add("assets/codex-dragon-dossier-silver.png");
-      }
       var buffer=new byte[65536];
       foreach(var entry in archive.Entries){
         if(!required.Remove(entry.FullName.Replace('\\','/')))throw new Exception("Unexpected or duplicate resource: "+entry.FullName);
@@ -482,23 +495,29 @@ partial class ControlPanel : Form {
     Copy(wallpaperPage,"仅淡化消息背后的壁纸。壁纸生效时可即时切换。",31,623,375,26,9,false,true);
     var readingBackdrop=Command(wallpaperPage,"正文淡底：已关闭",422,600,152);
 
-    var toolsPage=Page(toolsView,"启动与维护","管理开机启动、桌面快捷方式和诊断日志。",518);
-    Toggle(toolsPage,autoStart,"开机自启","登录 Windows 后自动运行后台监听。",135);
-    Rule(toolsPage,30,200,548);
-    Copy(toolsPage,"Codex 启动入口",31,221,543,24,10,true);
-    Copy(toolsPage,"原生入口使用官方图标。增强入口同时支持开屏和聊天区壁纸。",31,254,546,27,9,false,true);
-    Copy(toolsPage,"普通 Codex 已运行时，请完全退出，再使用增强入口。",31,282,546,28,9,false,true);
-    var shortcut=Command(toolsPage,"创建增强入口快捷方式",31,321,196);
-    var bind=Command(toolsPage,"绑定原图标…",240,321,153);
-    var restore=Command(toolsPage,"一键还原",406,321,169);
+    var toolsPage=Page(toolsView,"启动与维护","管理素材目录、开机启动和桌面快捷方式。",648);
+    Copy(toolsPage,"素材存储位置",31,135,535,24,10,true);
+    var storagePath=new TextBox{ReadOnly=true,AccessibleName="当前素材存储位置"};
+    Place(toolsPage,storagePath,31,165,393,28);
+    var changeStorage=Command(toolsPage,"更改位置…",438,158,137);
+    Copy(toolsPage,"导入的图片和视频都保存在这里。更改时可选择迁移。",31,204,544,24,9,false,true);
+    Rule(toolsPage,30,230,548);
+    Toggle(toolsPage,autoStart,"开机自启","登录 Windows 后自动运行后台监听。",265);
+    Rule(toolsPage,30,330,548);
+    Copy(toolsPage,"Codex 启动入口",31,351,543,24,10,true);
+    Copy(toolsPage,"原生入口使用官方图标。增强入口同时支持开屏和聊天区壁纸。",31,384,546,27,9,false,true);
+    Copy(toolsPage,"普通 Codex 已运行时，请完全退出，再使用增强入口。",31,412,546,28,9,false,true);
+    var shortcut=Command(toolsPage,"创建增强入口快捷方式",31,451,196);
+    var bind=Command(toolsPage,"绑定原图标…",240,451,153);
+    var restore=Command(toolsPage,"一键还原",406,451,169);
     var bindings=new ShortcutBinding(StateRoot,InstalledExe);
-    var bindingStatus=Copy(toolsPage,"",31,373,546,38,9,false,true);
+    var bindingStatus=Copy(toolsPage,"",31,503,546,38,9,false,true);
     Action refreshBindings=()=>{try{int count=bindings.ActiveCount();bindingStatus.Text=count==0?"选择需要绑定的快捷方式，程序会先备份。":"已有 "+count+" 份原入口备份；还原不影响独立增强入口。";restore.Enabled=count>0;}catch{bindingStatus.Text="备份状态需检查；可点击还原查看详情。";restore.Enabled=true;}};
     refreshBindings();
-    Rule(toolsPage,30,420,548);
-    Copy(toolsPage,"诊断日志",31,445,407,24,10,true);
-    Copy(toolsPage,"查看开屏、后台监听和聊天区背景的运行记录。",31,475,407,26,9,false,true);
-    var logs=Command(toolsPage,"查看日志",453,455,122);
+    Rule(toolsPage,30,550,548);
+    Copy(toolsPage,"诊断日志",31,575,407,24,10,true);
+    Copy(toolsPage,"查看开屏、后台监听和聊天区背景的运行记录。",31,605,407,26,9,false,true);
+    var logs=Command(toolsPage,"查看日志",453,585,122);
     bind.Click+=async(s,e)=>{bind.Enabled=restore.Enabled=false;notice.Text="正在查找桌面和任务栏中的官方 Codex 快捷方式…";try{
       var official=await System.Threading.Tasks.Task.Run(()=>ShortcutBinding.DiscoverOfficial());
       var found=await OnStaThread(()=>bindings.Discover(official));if(IsDisposed)return;string selected;var action=ChooseShortcut(found,out selected);
@@ -516,6 +535,7 @@ partial class ControlPanel : Form {
     Action showReadingBackdrop=()=>readingBackdrop.Text=saved.ReadingBackdrop?"正文淡底：已开启":"正文淡底：已关闭";
     showReadingBackdrop();
     readingBackdrop.Click+=(s,e)=>{try{
+      if(changingMedia)return;
       var current=ReadSettings();
       current.ReadingBackdrop=!current.ReadingBackdrop;
       WriteSettings(current);
@@ -541,14 +561,15 @@ partial class ControlPanel : Form {
     Action refreshOpening=()=>{
       var mode=selectedOpening();
       videoSkipAfter.Enabled=mode!=OpeningMedia.Dossier;
-      openingHint.Text=mode==OpeningMedia.Custom?(OpeningMedia.Exists(StateRoot,customOpening)?"已导入 · 可直接预览":"请先导入视频并选择用作开屏"):
-        keepBuiltInChoice?"本版暂用档案开屏；切回素材版后恢复内置视频。":"可直接预览，保存后应用。";
+      openingHint.Text=mode==OpeningMedia.Custom?(ManagedVideoExists(customOpening)?"已导入 · 可直接预览":"请先导入视频并选择用作开屏"):
+        keepBuiltInChoice?(LiteEdition?"本版暂用档案开屏；切回素材版后恢复内置视频。":"内置视频不可用。请从完整解压的素材版打开设置。"):"可直接预览，保存后应用。";
     };
     openingChoice.SelectedIndexChanged+=(s,e)=>{keepBuiltInChoice=false;refreshOpening();};refreshOpening();
     Func<OpeningMedia> chosenOpening=()=>{
+      if(changingMedia)throw new IOException("正在更改素材目录，请稍后。");
       if(importingVideo)throw new Exception("视频正在导入，请稍后重试。");
       var choice=new OpeningMedia(selectedOpening(),customOpening,(int)videoSkipAfter.Value);
-      if(choice.Mode==OpeningMedia.Custom&&!OpeningMedia.Exists(StateRoot,choice.FileName))throw new Exception("请先选择有效的 MP4 或 WebM 视频。");
+      if(choice.Mode==OpeningMedia.Custom&&!ManagedVideoExists(choice.FileName))throw new Exception("请先选择有效的 MP4 或 WebM 视频。");
       return choice;
     };
     transparency.Value=saved.BackgroundTransparency;transparencyValue.Text=transparency.Value+"%";transparency.Enabled=enabled.Checked&&background.Checked;
@@ -558,13 +579,28 @@ partial class ControlPanel : Form {
       bool movie=wallpaper.SelectedIndex==movieWallpaper,empty=wallpaper.SelectedIndex==0&&!hasDefaultWallpaper;
       videoBadge.Visible=movie||empty;wallpaperPreview.Visible=!movie&&!empty;
       if(empty){videoBadge.Text="无";wallpaperHint.Text="保持 Codex 原生背景。导入图片或视频可自定义。";return;}
-      if(movie){videoBadge.Text=videoWallpaper==null?"视频":videoWallpaper.EndsWith(".webm",StringComparison.Ordinal)?"WebM":"MP4";wallpaperHint.Text=OpeningMedia.Exists(StateRoot,videoWallpaper)?"静音循环 · 增强启动后显示":"请先导入视频，并选择用作聊天区壁纸。";return;}
-      try{bool custom=wallpaper.SelectedIndex==imageWallpaper;string path=custom?WallpaperLibrary.PathFor(StateRoot,customWallpaper):builtInWallpaper;wallpaperPreview.Image=WallpaperLibrary.Thumbnail(path);wallpaperHint.Text=custom?"自选图片 · 保存后用于聊天背景":"内置壁纸 · 保存后应用";}
+      if(movie){videoBadge.Text=videoWallpaper==null?"视频":videoWallpaper.EndsWith(".webm",StringComparison.Ordinal)?"WebM":"MP4";wallpaperHint.Text=ManagedVideoExists(videoWallpaper)?"静音循环 · 增强启动后显示":"请先导入视频，并选择用作聊天区壁纸。";return;}
+      try{bool custom=wallpaper.SelectedIndex==imageWallpaper;string path=custom?ManagedImagePath(customWallpaper):builtInWallpaper;wallpaperPreview.Image=WallpaperLibrary.Thumbnail(path);wallpaperHint.Text=custom?"自选图片 · 保存后用于聊天背景":"内置壁纸 · 保存后应用";}
       catch{wallpaperHint.Text="图片不可用，请重新选择，或恢复默认。";}
     };
     wallpaper.SelectedIndexChanged+=(s,e)=>refreshWallpaper();refreshWallpaper();
+    Action refreshStorage=()=>{
+      storagePath.Text=MediaDirectoryConfirmed()?MediaStorage.Read(StateRoot).Current:"尚未选择 · 可使用 EXE 旁的目录";
+      refreshOpening();refreshWallpaper();
+    };
+    Func<bool,System.Threading.Tasks.Task<bool>> chooseStorage=async first=>{
+      if(importingVideo||importingWallpaper||changingMedia||updating)return false;
+      bool selected=await ChooseMediaDirectory(first);
+      if(!IsDisposed)refreshStorage();
+      return selected;
+    };
+    refreshStorage();
+    changeStorage.Click+=async(s,e)=>await chooseStorage(!MediaDirectoryConfirmed());
+    Shown+=async(s,e)=>{if(!MediaDirectoryConfirmed())await chooseStorage(true);};
     Func<Func<System.Threading.Tasks.Task<string>>,System.Threading.Tasks.Task> importMedia=async source=>{
-      if(importingVideo)return;
+      if(importingVideo||importingWallpaper||changingMedia||updating)return;
+      if(!MediaDirectoryConfirmed()&&!await chooseStorage(true))return;
+      var mediaRoot=MediaStorage.Read(StateRoot).Current;
       importingVideo=true;importVideo.Enabled=importEngine.Enabled=wallpaperVideo.Enabled=wallpaperEngine.Enabled=openingChoice.Enabled=preview.Enabled=false;
       string previousNotice=notice.Text;notice.Text="正在读取视频…";
       try{
@@ -582,8 +618,8 @@ partial class ControlPanel : Form {
           conversion=new CancellationTokenSource();
           cancelConversion.Visible=cancelConversion.Enabled=true;
           var progress=new Progress<string>(message=>{if(!IsDisposed&&conversion!=null&&!conversion.IsCancellationRequested)notice.Text=message;});
-          name=await System.Threading.Tasks.Task.Run(()=>VideoConversion.Import(path,StateRoot,ffmpeg,conversion.Token,progress));
-        }else name=await System.Threading.Tasks.Task.Run(()=>OpeningMedia.Import(path,StateRoot));
+          name=await System.Threading.Tasks.Task.Run(()=>VideoConversion.Import(path,mediaRoot,ffmpeg,conversion.Token,progress));
+        }else name=await System.Threading.Tasks.Task.Run(()=>OpeningMedia.Import(path,mediaRoot));
         if(IsDisposed)return;
         if((usage&1)!=0){customOpening=name;openingChoice.SelectedIndex=Array.IndexOf(openingModes,OpeningMedia.Custom);}
         if((usage&2)!=0){videoWallpaper=name;if(enabled.Checked)background.Checked=true;wallpaper.SelectedIndex=movieWallpaper;refreshWallpaper();}
@@ -608,8 +644,11 @@ partial class ControlPanel : Form {
     importVideo.Click+=pickVideo;wallpaperVideo.Click+=pickVideo;
     importEngine.Click+=pickEngine;wallpaperEngine.Click+=pickEngine;
     importWallpaper.Click+=async(s,e)=>{using(var dialog=new OpenFileDialog{Title="选择聊天背景图片",Filter="图片 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",CheckFileExists=true,Multiselect=false}){
-      if(importingWallpaper||dialog.ShowDialog(this)!=DialogResult.OK)return;importingWallpaper=true;importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=false;wallpaperHint.Text="正在准备图片…";
-      try{var name=await System.Threading.Tasks.Task.Run(()=>WallpaperLibrary.Import(dialog.FileName,StateRoot));if(IsDisposed)return;customWallpaper=name;wallpaper.SelectedIndex=imageWallpaper;refreshWallpaper();notice.Text="图片已准备好，点击保存设置后应用。";}
+      if(importingWallpaper||importingVideo||changingMedia||updating||dialog.ShowDialog(this)!=DialogResult.OK)return;
+      if(!MediaDirectoryConfirmed()&&!await chooseStorage(true))return;
+      var mediaRoot=MediaStorage.Read(StateRoot).Current;
+      importingWallpaper=true;importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=false;wallpaperHint.Text="正在准备图片…";
+      try{var name=await System.Threading.Tasks.Task.Run(()=>WallpaperLibrary.Import(dialog.FileName,mediaRoot));if(IsDisposed)return;customWallpaper=name;wallpaper.SelectedIndex=imageWallpaper;refreshWallpaper();notice.Text="图片已准备好，点击保存设置后应用。";}
       catch(Exception ex){if(!IsDisposed){wallpaperHint.Text="导入失败，原选择已保留。";MessageBox.Show(this,ex is ArgumentException?ex.Message:"图片无法读取，请选择有效的 PNG 或 JPG 图片。","未导入图片",MessageBoxButtons.OK,MessageBoxIcon.Information);}}
       finally{importingWallpaper=false;if(!IsDisposed)importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=enabled.Checked&&background.Checked;}
     }};
@@ -623,10 +662,11 @@ partial class ControlPanel : Form {
     enabled.CheckedChanged+=(s,e)=>{if(!enabled.Checked){autoStart.Checked=false;background.Checked=false;}};
     Action save=()=>{
       if(importingWallpaper)throw new Exception("图片正在准备，请稍后保存。");
-      if(wallpaper.SelectedIndex==imageWallpaper&&(customWallpaper==null||!File.Exists(WallpaperLibrary.PathFor(StateRoot,customWallpaper))))throw new Exception("请先选择一张有效图片，或恢复默认。");
-      if(wallpaper.SelectedIndex==movieWallpaper&&background.Checked&&!OpeningMedia.Exists(StateRoot,videoWallpaper))throw new Exception("请先导入有效的视频，或恢复默认。");
+      if(wallpaper.SelectedIndex==imageWallpaper&&(customWallpaper==null||!File.Exists(ManagedImagePath(customWallpaper))))throw new Exception("请先选择一张有效图片，或恢复默认。");
+      if(wallpaper.SelectedIndex==movieWallpaper&&background.Checked&&!ManagedVideoExists(videoWallpaper))throw new Exception("请先导入有效的视频，或恢复默认。");
       var choice=chosenOpening();
-      Apply(new OpeningSettings{OpeningMode=keepBuiltInChoice?OpeningMedia.Video:choice.Mode,CustomOpening=choice.FileName,VideoSkipAfterSeconds=choice.SkipAfterSeconds,
+      var currentStorage=ReadSettings();
+      Apply(new OpeningSettings{MediaDirectory=currentStorage.MediaDirectory,PreviousMediaDirectories=currentStorage.PreviousMediaDirectories,OpeningMode=keepBuiltInChoice?OpeningMedia.Video:choice.Mode,CustomOpening=choice.FileName,VideoSkipAfterSeconds=choice.SkipAfterSeconds,
         SoundEnabled=saved.SoundEnabled,ReplayOnEnhanced=replayOpening.Checked,Enabled=enabled.Checked,StartWithWindows=enabled.Checked&&autoStart.Checked,
         BackgroundEnabled=enabled.Checked&&background.Checked,GlassEnabled=glass.Checked,CoverInput=coverInput.Checked,CoverSidebar=coverSidebar.Checked,
         ReadingBackdrop=saved.ReadingBackdrop,BackgroundTransparency=transparency.Value,Wallpaper=wallpaper.SelectedIndex==movieWallpaper?"video":wallpaper.SelectedIndex==imageWallpaper?"custom":"classic",
@@ -637,7 +677,7 @@ partial class ControlPanel : Form {
     shortcut.Click+=(s,e)=>{try{save();CreateShortcut();notice.Text="已创建桌面“Codex 增强启动”，官方快捷方式保持原样。";}catch(Exception ex){MessageBox.Show(ex.Message,"无法创建快捷方式");}};
     preview.Click+=(s,e)=>{try{var choice=chosenOpening();Process.Start(new ProcessStartInfo(Path.Combine(payloadRoot,"CodexOpeningObserver.exe"),"\""+payloadRoot+"\" --preview --opening="+choice.PreviewArgument()+" --skip-after="+choice.SkipAfterSeconds){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=payloadRoot});}catch(Exception ex){MessageBox.Show(ex.Message,"无法预览");}};
     logs.Click+=(s,e)=>{Directory.CreateDirectory(StateRoot);Process.Start("explorer.exe","\""+StateRoot+"\"");};
-    BuildAboutPage(aboutView,updated,()=>importingVideo||importingWallpaper);
+    BuildAboutPage(aboutView,updated,()=>importingVideo||importingWallpaper||changingMedia);
     timer.Tick+=(s,e)=>RefreshStatus();timer.Start();FormClosed+=(s,e)=>{timer.Dispose();if(wallpaperPreview.Image!=null)wallpaperPreview.Image.Dispose();if(logo.Image!=null)logo.Image.Dispose();};RefreshStatus();
   }
   void RefreshStatus(){
@@ -695,7 +735,12 @@ partial class ControlPanel : Form {
     bool applying=mode=="--apply-update",updated=mode=="--updated";
     try{
       if(mode=="--verify"){Verify();return;}
-      if(applying||updated)WaitForUpdateParent(args,applying?AppUpdate.InstallerPath(StateRoot):InstalledExe);
+      if(applying||updated){
+        var exe=Assembly.GetExecutingAssembly().Location;
+        var version=new Version(Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+        var stagedFull=applying&&!LiteEdition&&AppUpdate.IsPreparedFullInstaller(MediaStorage.Read(StateRoot).Current,exe,version);
+        WaitForUpdateParent(args,stagedFull?exe:applying?AppUpdate.InstallerPath(StateRoot):InstalledExe);
+      }
       bool background=mode=="--background",enhanced=mode=="--launch";
       if(!background&&!enhanced){bool fresh;settingsMutex=new Mutex(true,"Local\\CodexOpeningSettings",out fresh);if(!fresh){MessageBox.Show("设置窗口已经打开。请先关闭，再打开新版。");return;}}
       if(applying)Verify();

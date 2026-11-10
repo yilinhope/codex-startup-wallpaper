@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 
 static class WallpaperLibrary {
   public static bool ValidName(string name){return name!=null&&name.Length==68&&Regex.IsMatch(name,"^[a-f0-9]{64}\\.png$");}
-  public static string PathFor(string state,string name){if(!ValidName(name))throw new ArgumentException("自选图片记录无效，请重新选择图片。");return Path.Combine(state,"wallpapers",name);}
+  public static string PathFor(string state,string name){if(!ValidName(name))throw new ArgumentException("自选图片记录无效，请重新选择图片。");return Path.Combine(state,MediaStorage.Images,name);}
   public static string Import(string source,string state){
     var file=new FileInfo(source);if(!file.Exists||file.Length>20*1024*1024)throw new ArgumentException("请选择不超过 20 MB 的 PNG 或 JPG 图片。");
     byte[] bytes;
@@ -29,7 +29,9 @@ static class WallpaperLibrary {
     }
     if(bytes.Length>16*1024*1024)throw new ArgumentException("图片处理后仍过大，请先降低图片分辨率。");
     string name;using(var hash=SHA256.Create())name=BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","").ToLowerInvariant()+".png";
-    string destination=PathFor(state,name);Directory.CreateDirectory(Path.GetDirectoryName(destination));
+    string destination=PathFor(state,name);var directory=Path.GetDirectoryName(destination);Directory.CreateDirectory(directory);
+    if(!MediaStorage.Plain(state)||!MediaStorage.Plain(directory)||File.Exists(destination)&&!MediaStorage.Plain(destination))
+      throw new IOException("图片存储目录不可用。");
     if(!File.Exists(destination)||!bytes.SequenceEqual(File.ReadAllBytes(destination))){var temp=destination+"."+Guid.NewGuid().ToString("N")+".tmp";try{File.WriteAllBytes(temp,bytes);if(File.Exists(destination))File.Replace(temp,destination,null);else File.Move(temp,destination);}finally{if(File.Exists(temp))File.Delete(temp);}}
     return name;
   }

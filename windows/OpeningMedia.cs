@@ -15,6 +15,8 @@ using System.Web.Script.Serialization;
 
 internal sealed class OpeningMedia {
   internal const string Dossier="dossier", Video="video", Custom="custom", Host="opening-media.local";
+  internal const string AssetHost="opening-assets.local", BuiltInMarker="built-in-assets.txt";
+  internal const string PortraitName="codex-dragon-dossier-silver.png", VideoName="codex-dragon-opening.mp4";
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
   [return:MarshalAs(UnmanagedType.Bool)]
   static extern bool GetDiskFreeSpaceEx(string directory,out ulong available,out ulong total,out ulong free);
@@ -56,18 +58,40 @@ internal sealed class OpeningMedia {
   internal static bool MatchesFormat(Stream stream,string ext){
     return String.Equals(ext,".webm",StringComparison.OrdinalIgnoreCase)?IsEbmlVideo(stream,"webm"):String.Equals(ext,".mp4",StringComparison.OrdinalIgnoreCase)&&IsMp4(stream);
   }
-  internal static string DirectoryFor(string state){return Path.Combine(state,"opening-videos");}
+  internal static string DirectoryFor(string state){return Path.Combine(state,MediaStorage.Videos);}
   internal static string PathFor(string state,string file){return ValidName(file)?Path.Combine(DirectoryFor(state),file):null;}
-  internal static string BuiltInPortrait(string root){return Path.Combine(root,"assets","codex-dragon-dossier-silver.png");}
-  internal static bool HasBuiltInVideo(string root){return File.Exists(Path.Combine(root,"assets","codex-dragon-opening.mp4"));}
+  internal static string BuiltInDirectory(string root){
+    try{
+      var marker=new FileInfo(Path.Combine(root,BuiltInMarker));
+      if(marker.Exists&&marker.Length<=4096&&MediaStorage.Plain(marker.FullName)){
+        var path=MediaStorage.Normalize(File.ReadAllText(marker.FullName).Trim());
+        if(path!=null)return path;
+      }
+    }catch(IOException){}catch(UnauthorizedAccessException){}
+    return Path.Combine(root,"assets");
+  }
+  internal static string BuiltInPortrait(string root){return Path.Combine(BuiltInDirectory(root),PortraitName);}
+  internal static bool HasBuiltInVideo(string root){return File.Exists(Path.Combine(BuiltInDirectory(root),VideoName));}
+  internal static string ValidatePackageAssets(string executable){
+    var folder=Path.Combine(Path.GetDirectoryName(executable),"assets");
+    var portrait=Path.Combine(folder,PortraitName);var video=Path.Combine(folder,VideoName);
+    if(!File.Exists(portrait)||!File.Exists(video)||!MediaStorage.Plain(folder)||!MediaStorage.Plain(portrait)||!MediaStorage.Plain(video))
+      throw new InvalidDataException("素材版缺少随包文件。请完整解压 ZIP，再打开里面的 CodexOpening.exe。");
+    using(var picture=File.OpenRead(portrait)){
+      var signature=new byte[]{137,80,78,71,13,10,26,10};
+      foreach(byte value in signature)if(picture.ReadByte()!=value)throw new InvalidDataException("内置图片损坏，请重新下载素材版。");
+    }
+    using(var stream=File.OpenRead(video))if(!MatchesFormat(stream,".mp4"))throw new InvalidDataException("内置视频损坏，请重新下载素材版。");
+    return folder;
+  }
   internal OpeningMedia ForPackage(string root){return Mode==Video&&!HasBuiltInVideo(root)?new OpeningMedia(Dossier,null):this;}
   internal string PreviewArgument(){return Mode+(Mode==Custom&&FileName!=null?":"+FileName:"");}
   internal static OpeningMedia Read(string state,string preview=null,int previewSkipAfter=0){
-    if(preview!=null){var parts=preview.Split(new[]{':'},2);return new OpeningMedia(parts[0],parts.Length==2?parts[1]:null,previewSkipAfter).Available(state);}
+    if(preview!=null){var parts=preview.Split(new[]{':'},2);return new OpeningMedia(parts[0],parts.Length==2?parts[1]:null,previewSkipAfter);}
     try{
       var config=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(state,"manager-settings.json")));
       object mode,file,skipAfter;config.TryGetValue("OpeningMode",out mode);config.TryGetValue("CustomOpening",out file);config.TryGetValue("VideoSkipAfterSeconds",out skipAfter);
-      return new OpeningMedia(mode as string,file as string,ParseSkipAfter(skipAfter)).Available(state);
+      return new OpeningMedia(mode as string,file as string,ParseSkipAfter(skipAfter));
     }catch{return new OpeningMedia(Dossier,null);}
   }
   internal OpeningMedia Available(string state){return Mode!=Custom||Exists(state,FileName)?this:new OpeningMedia(Dossier,null);}
@@ -158,7 +182,7 @@ internal sealed class OpeningMedia {
   internal static string AdoptConversion(string source,string state,CancellationToken token){return Store(source,state,true,token);}
   internal static string EnsureDirectory(string state){
     string dir=Path.GetFullPath(DirectoryFor(state));Directory.CreateDirectory(dir);
-    if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException("视频存储目录不可用。");
+    if(!MediaStorage.Plain(state)||!MediaStorage.Plain(dir))throw new IOException("视频存储目录不可用。");
     return dir;
   }
   static string Store(string source,string state,bool adopt,CancellationToken token){

@@ -4,7 +4,7 @@ License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 */
 // Self-contained page function for CDP. Keep the wallpaper behind native controls.
-export async function applyAppearance({owner,css,image,videoFile,wallpaper='classic',enabled,glass,transparency=92,coverInput=false,coverSidebar=false,readingBackdrop=false}) {
+export async function applyAppearance({owner,css,image,videoFile,wallpaper='classic',storageKey='',enabled,glass,transparency=92,coverInput=false,coverSidebar=false,readingBackdrop=false}) {
   const key='__codexOpeningBackground';
   const findMain=()=>[...document.querySelectorAll('[data-app-shell-main-surface]')].find(el=>el.getBoundingClientRect().width>0);
   const pageReady=document.readyState==='complete'&&!!document.body;
@@ -17,7 +17,7 @@ export async function applyAppearance({owner,css,image,videoFile,wallpaper='clas
     return {pageReady,applied:false,noMedia:!isVideo,videoError:isVideo,videoFailure:isVideo?'file-unavailable':null};
   }
   const options={glass,transparency,coverInput,coverSidebar,readingBackdrop};
-  if(existing?.owner===owner&&existing.wallpaper===wallpaper&&existing.update)return {pageReady,applied:true,...existing.update(options)};
+  if(existing?.owner===owner&&existing.wallpaper===wallpaper&&existing.storageKey===storageKey&&existing.update)return {pageReady,applied:true,...existing.update(options)};
   let url=null;
   if(image){
     const [header,body]=image.split(',');
@@ -117,7 +117,7 @@ export async function applyAppearance({owner,css,image,videoFile,wallpaper='clas
     const applied=layout();
     return {transparency:value,wallpaper,applied,videoError:!!videoFailure,videoLoading:!!video&&!layer.hasAttribute('data-codex-opening-playing'),videoFailure};
   }
-  window[key]={owner,wallpaper,update,dispose(){
+  window[key]={owner,wallpaper,storageKey,update,dispose(){
     observer.disconnect();sharedMain?.removeAttribute('data-codex-opening-shared-main');
     releaseVideo();layer.remove();style.remove();if(url)URL.revokeObjectURL(url);
     for(const [name,value]of before)value===null?root.removeAttribute(name):root.setAttribute(name,value);
