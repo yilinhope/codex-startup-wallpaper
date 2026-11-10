@@ -1,0 +1,26 @@
+/*
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+*/
+/* Treat the wallpaper as one pane so the blur also reaches the header. */
+html[data-codex-opening-glass] [data-codex-opening-layer] {
+  --codex-opening-glass-transmission: .58;
+}
+html[data-codex-opening-glass] [data-codex-opening-layer]::before,
+html[data-codex-opening-glass] [data-codex-opening-layer] > video[data-codex-opening-video] {
+  filter: blur(5px) saturate(94%);
+  transform: scale(1.025);
+}
+html[data-codex-opening-glass] [data-app-shell-main-surface] :is([data-codex-composer], [data-composer-surface]) {
+  background-color: color-mix(in srgb, var(--color-surface, Canvas) 82%, transparent) !important;
+  backdrop-filter: blur(14px) saturate(108%);
+  border: 1px solid color-mix(in srgb, var(--color-text, CanvasText) 12%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgb(28 18 55 / 7%);
+}
+html[data-codex-opening-glass] [data-app-shell-main-surface] [data-message-author-role] {
+  background-color: color-mix(in srgb, var(--color-surface, Canvas) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-radius: 14px;
+}

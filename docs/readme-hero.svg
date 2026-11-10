@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 310" width="1160" height="310" role="img" aria-labelledby="title description">
+  <title id="title">Codex Opening</title>
+  <desc id="description">Startup animation and chat wallpaper for Windows, with a violet orbit on a dark archive panel.</desc>
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#111018"/>
+      <stop offset="1" stop-color="#1e172c"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#76559f" stop-opacity=".54"/>
+      <stop offset=".54" stop-color="#544170" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#2c203f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M30 0H0v30" fill="none" stroke="#b5a5d3" stroke-opacity=".08"/>
+    </pattern>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#c29cf1"/>
+      <stop offset="1" stop-color="#7756b2" stop-opacity=".2"/>
+    </linearGradient>
+    <clipPath id="edge"><rect width="1160" height="310" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="1160" height="310" fill="url(#panel)"/>
+    <rect width="1160" height="310" fill="url(#grid)"/>
+    <ellipse cx="918" cy="154" rx="285" ry="205" fill="url(#halo)"/>
+    <path d="M0 274h1160M675 0v310" fill="none" stroke="#a991c4" stroke-opacity=".13"/>
+    <rect x="1" y="1" width="1158" height="308" rx="23" fill="none" stroke="#55446e"/>
+    <g transform="translate(916 151)" fill="none">
+      <circle r="110" stroke="#9076b5" stroke-opacity=".45" stroke-dasharray="2 6"/>
+      <circle r="97" stroke="#d1b7f2" stroke-opacity=".22"/>
+      <circle r="84" stroke="url(#ring)" stroke-width="2" stroke-dasharray="142 386" transform="rotate(-70)"/>
+      <circle r="66" fill="#191320" fill-opacity=".54" stroke="#bfa6e3" stroke-opacity=".34"/>
+      <path d="M-121 0h24m194 0h24M0-121v24m0 194v24" stroke="#b5a3d1" stroke-opacity=".63"/>
+      <path d="m-18-18-20 18 20 18m36-36 20 18-20 18M8-28-8 28" stroke="#efe1ff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="79" cy="-48" r="4" fill="#e1c0ff"/>
+      <circle cx="-92" cy="33" r="3" fill="#cba8ee" fill-opacity=".72"/>
+    </g>
+    <g fill="#e9dcf8" font-family="Consolas, 'Courier New', monospace">
+      <text x="72" y="73" font-size="16" letter-spacing="3">WINDOWS / X64</text>
+      <text x="74" y="207" fill="#c0adcf" font-size="16" letter-spacing="2.1">STARTUP ANIMATION / CHAT WALLPAPER</text>
+      <text x="74" y="292" fill="#a28bb9" font-size="11" letter-spacing="2.6">NATIVE ENTRY · ENHANCED ENTRY</text>
+      <text x="916" y="292" text-anchor="middle" fill="#a28bb9" font-size="11" letter-spacing="3">SESSION READY</text>
+    </g>
+    <text x="70" y="157" fill="#f6f0ff" font-family="Segoe UI, Arial, sans-serif" font-size="70" font-weight="650" letter-spacing="-2">Codex Opening</text>
+    <path d="M74 234h56" stroke="#b68ce6" stroke-width="3"/>
+  </g>
+</svg>

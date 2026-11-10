@@ -1,0 +1,78 @@
+/*
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+*/
+html[data-codex-opening-background] :is([data-app-shell-main-surface], [data-app-shell-frame]):has(> [data-codex-opening-layer]) {
+  isolation: isolate;
+}
+:is([data-app-shell-main-surface], [data-app-shell-frame]):has(> [data-codex-opening-position]) { position: relative; }
+[data-codex-opening-layer] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+[data-codex-opening-layer][data-codex-opening-wide] {
+  border-radius: 0;
+  background-color: var(--color-surface, Canvas);
+}
+html[data-codex-opening-sidebar] [data-codex-opening-shared-main] {
+  background-color: transparent !important;
+}
+[data-codex-opening-layer]:not([data-codex-opening-playing])::before,
+[data-codex-opening-layer] > video[data-codex-opening-video] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: calc((1 - var(--codex-opening-wash, .92)) * var(--codex-opening-glass-transmission, 1));
+}
+[data-codex-opening-layer]:not([data-codex-opening-playing])::before { content: ""; }
+[data-codex-opening-layer] > video[data-codex-opening-video] {
+  object-fit: cover;
+}
+[data-codex-opening-layer]:not([data-codex-opening-playing]) > video[data-codex-opening-video] {
+  visibility: hidden;
+}
+[data-codex-opening-layer]::before {
+  background-image: var(--codex-opening-wallpaper);
+  background-size: auto 100%;
+  background-position: right center;
+  background-repeat: no-repeat;
+}
+html[data-codex-opening-background^="custom:"] [data-codex-opening-layer]::before {
+  background-size: cover;
+  background-position: center;
+}
+html[data-codex-opening-sidebar] [data-codex-opening-layer][data-codex-opening-wide]::before {
+  background-size: cover;
+  background-position: center 12%;
+}
+
+html[data-codex-opening-reading] [data-app-shell-main-surface] .thread-scroll-container [data-thread-user-message-navigation-content]:has([data-turn-key]) {
+  position: relative;
+  isolation: isolate;
+}
+html[data-codex-opening-reading] [data-app-shell-main-surface] .thread-scroll-container [data-thread-user-message-navigation-content]:has([data-turn-key])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: min(100%, 52rem);
+  margin-inline: auto;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-surface, Canvas) 28%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 7%, black 93%, transparent),
+    linear-gradient(180deg, transparent, black min(40px, 20%), black calc(100% - min(40px, 20%)), transparent);
+  mask-composite: intersect;
+}
+
+/* The bottom fade can live in the scroll area, outside the input footer. */
+html[data-codex-opening-visible] [data-app-shell-main-surface] [data-app-shell-main-content-top-fade] [aria-hidden="true"]:is([class^="MainContentTopFade-"], [class*=" MainContentTopFade-"]),
+html[data-codex-opening-input] [data-app-shell-main-surface] [data-thread-scroll-footer] [aria-hidden="true"].pointer-events-none.absolute.z-0[class*="background-"]:is(.bottom-0, .inset-x-0),
+html[data-codex-opening-input] [data-app-shell-main-surface] .thread-scroll-container [aria-hidden="true"].pointer-events-none.sticky.bottom-0 > [aria-hidden="true"].pointer-events-none.absolute.inset-x-0[class*="background-"]:is([class^="fade-"], [class*=" fade-"]) {
+  background: none !important;
+}

@@ -1,0 +1,52 @@
+# Builds and local test data
+/.build/
+/dist/
+/node_modules/
+/.local-tests/
+/.local-artifacts/
+*.exe
+*.dll
+*.pdb
+*.log
+*.tmp
+
+# Machine-specific settings
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+/.codex/
+/.codebase-memory/
+manager-settings.json
+shortcut-backups/
+
+# Local media and working files
+*.mp4
+!/assets/codex-dragon-opening.mp4
+*.webm
+*.mkv
+*.mov
+*.avi
+*.wav
+codex-clipboard-*
+*.png.json
+*.mp4.json
+*.prompt.txt
+/docs/startup-demo.gif
+
+# Project notes
+/.impeccable/
+/.planning/
+DESIGN.md
+task_plan.md
+findings.md
+progress.md
+PRODUCT.md
+首次体验.md
+原生入口使用说明.md
+原生启动接入核查.md
+桌面版直接集成风险评估.md
+Windows补丁适配审计.md
+环境变量接入隔离验证.md
+外部覆盖层隔离验证.md

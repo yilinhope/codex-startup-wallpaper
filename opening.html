@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' https://opening-media.local; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Codex · 龙娘开屏</title>
+  <link rel="stylesheet" href="opening.css">
+  <script src="opening-video.js" defer></script>
+</head>
+<body>
+  <main>
+    <section class="film" aria-label="Codex 龙娘开屏视频" data-state="loading">
+      <video id="opening-video" preload="auto" playsinline muted disablepictureinpicture aria-label="开屏视频"></video>
+      <button id="skip" type="button" aria-keyshortcuts="Escape">
+        <span id="skip-label" aria-live="polite">跳过片头</span> <kbd>Esc</kbd><span aria-hidden="true">→</span>
+        <svg id="skip-progress" aria-hidden="true" hidden><rect pathLength="1" stroke-dashoffset="0"/></svg>
+      </button>
+      <p id="status" role="status">正在准备开屏…</p>
+    </section>
+    <div class="preview-controls">
+      <button id="replay" type="button">重新播放</button>
+      <label><input id="opening-sound" type="checkbox" checked>播放声音</label>
+      <output id="time">0.0 / — 秒</output>
+    </div>
+  </main>
+</body>
+</html>

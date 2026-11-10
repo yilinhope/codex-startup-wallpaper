@@ -1,0 +1,17 @@
+{
+  "name": "codex-opening",
+  "version": "1.0.0",
+  "license": "MPL-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tools/codex-channel.test.mjs tools/background-policy.test.mjs",
+    "test:appearance": "node tools/appearance.test.mjs",
+    "test:wallpaper": "node tools/custom-wallpaper.test.mjs",
+    "test:handoff": "node tools/managed-handoff.test.mjs",
+    "test:dossier": "node tools/dossier-opening.test.mjs",
+    "test:video": "node tools/opening-video.test.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "playwright": "1.57.0" }
+}

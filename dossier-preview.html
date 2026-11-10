@@ -1,0 +1,77 @@
+<!doctype html>
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Codex · 档案式开屏预览</title>
+  <link rel="stylesheet" href="dossier-preview.css">
+  <script src="dossier-motion.js" defer></script>
+  <script src="dossier-water.js" defer></script>
+  <script src="dossier-preview.js" defer></script>
+</head>
+<body>
+  <svg class="glass-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="glass-bend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage id="wave-map" x="0" y="0" preserveAspectRatio="none" result="surface"/>
+      <feDisplacementMap in="SourceGraphic" in2="surface" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+  <main class="preview">
+    <section class="screen" data-phase="archive" aria-label="Codex 档案式开屏">
+      <div class="welcome">
+        <div class="welcome-orbit" aria-hidden="true"></div>
+        <div class="release-light" aria-hidden="true"></div>
+        <img class="portrait" alt="">
+        <div class="water" aria-hidden="true"><canvas class="water-plane" hidden></canvas></div>
+        <div class="welcome-copy">
+          <span class="welcome-code">CODEX</span>
+          <h1>欢迎回来</h1>
+          <span class="welcome-rule" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div class="archive" aria-hidden="true">
+        <div class="paper-frame"></div>
+        <div class="archive-mark"><svg viewBox="0 0 28 28"><path d="M10 7 3 14l7 7M18 7l7 7-7 7M16 4l-4 20"/></svg><span>CODEX</span></div>
+        <div class="folio" aria-hidden="true">
+          <svg class="reticle" viewBox="0 0 320 320">
+            <circle cx="160" cy="160" r="141" class="ring-ticks"/>
+            <circle cx="160" cy="160" r="127" class="ring-inner"/>
+            <circle cx="160" cy="160" r="148" class="ring-arc"/>
+            <path d="M160 0v15m0 290v15M0 160h15m290 0h15" class="ring-axes"/>
+            <circle cx="160" cy="160" r="145" pathLength="100" class="ring-latch"/>
+            <path class="ring-catches" d="M151 9h18l-3 7h-12z M311 151v18l-7-3v-12z M169 311h-18l3-7h12z M9 169v-18l7 3v12z"/>
+            <g class="field">
+              <circle cx="160" cy="160" r="94" class="field-pulse"/>
+              <circle cx="160" cy="160" r="141" class="field-sweep"/>
+              <path class="field-focus" d="M141 151v-10h10m18 0h10v10m0 18v10h-10m-18 0h-10v-10M154 160h12m-6-6v12"/>
+            </g>
+          </svg>
+        </div>
+        <div class="portrait-reveal">
+          <img class="portrait" alt="">
+        </div>
+        <div class="scan" aria-hidden="true"></div>
+        <div class="water" aria-hidden="true"><canvas class="water-plane" hidden></canvas></div>
+        <div class="archive-copy">
+          <div class="cue"><span id="cue">光场校准</span><span class="cue-dot"></span></div>
+          <div id="readout">ALIGNING LIGHT FIELD</div>
+          <div class="sequence"><i class="active"></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <p class="host-status" hidden>正在准备 Codex…</p>
+      <button class="skip" type="button" aria-keyshortcuts="Escape" hidden>跳过 <kbd>Esc</kbd></button>
+    </section>
+    <div class="controls" aria-label="预览控制">
+      <button id="replay" type="button">重播</button>
+      <button id="pause" type="button" aria-keyshortcuts="Space" title="暂停或继续（空格）">继续</button>
+      <input id="seek" type="range" min="0" max="8.4" step="0.01" value="0" aria-label="开屏播放进度">
+    </div>
+  </main>
+</body>
+</html>
