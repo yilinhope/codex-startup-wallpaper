@@ -17,7 +17,8 @@ button, input { font: inherit; }
 [hidden] { display: none !important; }
 .preview { width: min(1440px, calc(100% - 64px)); margin: 32px auto; }
 .screen {
-  position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 16 / 9;
+  --screen-aspect: calc(16 / 9);
+  position: relative; isolation: isolate; overflow: hidden; aspect-ratio: var(--screen-aspect);
   border: 1px solid #3c3646; background: #111018;
   --paper: 1; --welcome: 0; --release: 0%; --release-light: 0;
   --release-shape: circle farthest-corner at 70.9% 48.8%;
@@ -96,6 +97,9 @@ h1 { margin: .15em 0 .32em; font-size: clamp(34px, 5.4vw, 83px); font-weight: 60
   position: absolute; inset: 0;
   mask-image: linear-gradient(#000 calc(var(--scan) - 12%), transparent var(--scan));
 }
+.screen[data-portrait="custom"] img.portrait {
+  right: 3%; top: 6%; width: 51%; height: 84%; object-fit: contain; object-position: center;
+}
 .screen[data-portrait="off"] .portrait { display: none; }
 .screen[data-portrait="off"] .portrait-reveal::after,
 .screen[data-portrait="off"] .welcome-orbit::after {
@@ -162,11 +166,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #d6b8fc; outline-
 .host-status { position: absolute; bottom: 4%; left: 9%; margin: 0; color: #d6c4f0; font-size: 13px; }
 @media (max-width: 660px) {
   .preview { width: calc(100% - 24px); margin: 12px auto; }
-  .screen { aspect-ratio: 4 / 5; --release-shape: circle farthest-corner at 50.5% 53.2%; }
+  .screen { --screen-aspect: calc(4 / 5); --release-shape: circle farthest-corner at 50.5% 53.2%; }
   .native .screen { width: min(100vw, calc(100vh * 4 / 5)); }
   .archive-mark { top: 6%; }
   .skip { top: 5%; }
   .portrait { width: 91%; height: auto; right: 4%; top: 18%; }
+  .screen[data-portrait="custom"] img.portrait { width: 89%; height: 60%; right: 5.5%; top: 18%; }
   .folio, .welcome-orbit { width: 83%; right: 8%; top: 20%; }
   .screen[data-portrait="off"] .portrait-reveal::after { width: 58%; right: 21%; top: 28%; }
   .scan { left: 4%; }
@@ -176,4 +181,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid #d6b8fc; outline-
   #readout { font-size: 10px; }
   .sequence { margin-top: 12px; }
   .welcome-copy { text-shadow: 0 2px 16px #14121c; }
+}
+.screen[data-portrait-scene] img.portrait {
+  right: 28%; top: 50%; height: auto;
+  width: min(57%, calc(95% * var(--scene-aspect) / var(--screen-aspect)));
+  transform: translate(50%, -50%);
+  mask-image:
+    linear-gradient(90deg, transparent var(--scene-left), #000 calc(var(--scene-left) + var(--scene-width) * .25),
+      #000 calc(var(--scene-right) - var(--scene-width) * .18), transparent var(--scene-right)),
+    linear-gradient(transparent var(--scene-top), #000 calc(var(--scene-top) + var(--scene-height) * .13),
+      #000 calc(var(--scene-bottom) - var(--scene-height) * .24), transparent var(--scene-bottom));
+  mask-composite: intersect;
+}
+.screen[data-portrait-scene] .welcome-orbit { opacity: .38; box-shadow: none; }
+@media (max-width: 660px) {
+  .screen[data-portrait-scene] img.portrait {
+    right: 50%; top: 45%; width: min(100%, calc(70% * var(--scene-aspect) / var(--screen-aspect)));
+  }
 }

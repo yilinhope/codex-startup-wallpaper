@@ -29,9 +29,10 @@ static class MediaStorageTests {
     var target=Path.Combine(workspace,"another");
     var oldImage=Create(state,MediaStorage.Images,".png","first imported image");
     var unrelated=Path.Combine(state,MediaStorage.Images,"notes.txt");File.WriteAllText(unrelated,"keep");
+    string portrait=Path.GetFileName(oldImage);
     string settings=Path.Combine(state,"manager-settings.json");
     Action<string,string[]> save=(dir,previous)=>File.WriteAllText(settings,new JavaScriptSerializer().Serialize(new {
-      MediaDirectory=dir,PreviousMediaDirectories=previous
+      MediaDirectory=dir,PreviousMediaDirectories=previous,CustomPortrait=portrait
     }));
     var initial=MediaStorage.Read(state);
     Check(initial.Current==state&&initial.HasFiles(),"Legacy imports were not discoverable");
@@ -42,6 +43,16 @@ static class MediaStorageTests {
     Check(selected.Current==first&&selected.FindRoot(MediaStorage.Images,Path.GetFileName(oldImage))==state&&File.Exists(oldImage),
       "Switching without migration lost access to the earlier image");
     var oldVideo=Create(first,MediaStorage.Videos,".webm","second imported video");
+    Check(OpeningMedia.Read(state).CustomPortrait==portrait&&selected.FindExistingRoot(MediaStorage.Images,portrait)==state,
+      "Saved portrait was not found in the previous directory");
+    var otherPortrait=new string('a',64)+".png";
+    var preview=OpeningMedia.Read(state,OpeningMedia.Dossier,0,otherPortrait);
+    Check(preview.CustomPortrait==otherPortrait&&OpeningMedia.Read(state).CustomPortrait==portrait,
+      "Preview must use the unsaved portrait without changing saved settings");
+    Check(OpeningMedia.Read(state,OpeningMedia.Dossier,0,"default").CustomPortrait==null,
+      "Preview cannot restore the default portrait");
+    Check(new OpeningMedia(OpeningMedia.Video,null,0,portrait).ForPackage(workspace).CustomPortrait==portrait,
+      "Video-to-dossier fallback discarded the portrait");
 
     Reject(()=>selected.Change(target,true,CancellationToken.None,(dir,previous)=>{throw new IOException("Simulated settings write failure");}));
     Check(MediaStorage.Read(state).Current==first&&File.Exists(oldImage)&&File.Exists(oldVideo),"Commit failure removed an original");
@@ -55,10 +66,12 @@ static class MediaStorageTests {
     var moved=selected.Change(target,true,CancellationToken.None,save);
     var updated=MediaStorage.Read(state);
     Check(moved.Moved==2&&moved.Kept==0&&updated.Current==target,"Both remembered locations should migrate");
+    Check(OpeningMedia.Read(state).CustomPortrait==portrait&&updated.FindExistingRoot(MediaStorage.Images,portrait)==target,
+      "Migration broke the saved portrait selection");
     Check(!File.Exists(oldImage)&&!File.Exists(oldVideo)&&File.Exists(unrelated),"Migration touched unrelated files or kept originals");
     Check(File.ReadAllText(Path.Combine(target,MediaStorage.Images,Path.GetFileName(oldImage)))=="first imported image"&&
       File.ReadAllText(Path.Combine(target,MediaStorage.Videos,Path.GetFileName(oldVideo)))=="second imported video","Moved contents changed");
-    Console.WriteLine("PASS: executable-relative default, legacy lookup, switch without moving, conflict and rollback, verified migration");
+    Console.WriteLine("PASS: media lookup, verified migration and rollback, saved and preview portrait selections");
     return 0;
   }
 }

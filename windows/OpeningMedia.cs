@@ -15,7 +15,7 @@ using System.Web.Script.Serialization;
 
 internal sealed class OpeningMedia {
   internal const string Dossier="dossier", Video="video", Custom="custom", Host="opening-media.local";
-  internal const string AssetHost="opening-assets.local", BuiltInMarker="built-in-assets.txt";
+  internal const string AssetHost="opening-assets.local", PortraitHost="opening-portrait.local", BuiltInMarker="built-in-assets.txt";
   internal const string PortraitName="codex-dragon-dossier-silver.png", VideoName="codex-dragon-opening.mp4";
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
   [return:MarshalAs(UnmanagedType.Bool)]
@@ -23,10 +23,14 @@ internal sealed class OpeningMedia {
   internal sealed class InsufficientStorageException : IOException {
     internal InsufficientStorageException():base("Codex 开屏的存储盘空间不足，无法复制这个视频。"){}
   }
-  internal readonly string Mode, FileName;
+  internal readonly string Mode, FileName, CustomPortrait;
   internal readonly int SkipAfterSeconds;
   internal string Page {get{return Mode==Dossier?"dossier-preview.html":"opening.html";}}
-  internal OpeningMedia(string mode,string file,int skipAfterSeconds=0){Mode=Normalize(mode);FileName=ValidName(file)?file:null;SkipAfterSeconds=Math.Max(0,skipAfterSeconds);}
+  internal OpeningMedia(string mode,string file,int skipAfterSeconds=0,string portrait=null){
+    Mode=Normalize(mode);FileName=ValidName(file)?file:null;SkipAfterSeconds=Math.Max(0,skipAfterSeconds);
+    CustomPortrait=MediaStorage.ValidImageName(portrait)?portrait:null;
+  }
+  internal OpeningMedia AsDossier(){return new OpeningMedia(Dossier,null,0,CustomPortrait);}
   internal static int ParseSkipAfter(object value){
     int seconds;
     return Int32.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),NumberStyles.None,CultureInfo.InvariantCulture,out seconds)?seconds:0;
@@ -84,17 +88,18 @@ internal sealed class OpeningMedia {
     using(var stream=File.OpenRead(video))if(!MatchesFormat(stream,".mp4"))throw new InvalidDataException("内置视频损坏，请重新下载素材版。");
     return folder;
   }
-  internal OpeningMedia ForPackage(string root){return Mode==Video&&!HasBuiltInVideo(root)?new OpeningMedia(Dossier,null):this;}
+  internal OpeningMedia ForPackage(string root){return Mode==Video&&!HasBuiltInVideo(root)?AsDossier():this;}
   internal string PreviewArgument(){return Mode+(Mode==Custom&&FileName!=null?":"+FileName:"");}
-  internal static OpeningMedia Read(string state,string preview=null,int previewSkipAfter=0){
-    if(preview!=null){var parts=preview.Split(new[]{':'},2);return new OpeningMedia(parts[0],parts.Length==2?parts[1]:null,previewSkipAfter);}
+  internal static OpeningMedia Read(string state,string preview=null,int previewSkipAfter=0,string previewPortrait=null){
+    if(preview!=null){var parts=preview.Split(new[]{':'},2);return new OpeningMedia(parts[0],parts.Length==2?parts[1]:null,previewSkipAfter,previewPortrait);}
     try{
       var config=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(state,"manager-settings.json")));
-      object mode,file,skipAfter;config.TryGetValue("OpeningMode",out mode);config.TryGetValue("CustomOpening",out file);config.TryGetValue("VideoSkipAfterSeconds",out skipAfter);
-      return new OpeningMedia(mode as string,file as string,ParseSkipAfter(skipAfter));
+      object mode,file,skipAfter,portrait;config.TryGetValue("OpeningMode",out mode);config.TryGetValue("CustomOpening",out file);
+      config.TryGetValue("VideoSkipAfterSeconds",out skipAfter);config.TryGetValue("CustomPortrait",out portrait);
+      return new OpeningMedia(mode as string,file as string,ParseSkipAfter(skipAfter),portrait as string);
     }catch{return new OpeningMedia(Dossier,null);}
   }
-  internal OpeningMedia Available(string state){return Mode!=Custom||Exists(state,FileName)?this:new OpeningMedia(Dossier,null);}
+  internal OpeningMedia Available(string state){return Mode!=Custom||Exists(state,FileName)?this:AsDossier();}
   internal static bool Exists(string state,string file){
     string path=PathFor(state,file);if(path==null)return false;
     try{

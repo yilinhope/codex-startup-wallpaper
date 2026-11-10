@@ -13,9 +13,21 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
   const replay = document.querySelector('#replay');
   const skip = document.querySelector('.skip');
   const seek = document.querySelector('#seek');
-  const portraits = window.CODEX_OPENING_NO_PORTRAIT ? [] : [...screen.querySelectorAll('img.portrait')];
-  if (portraits.length) for (const image of portraits) image.src = (window.CODEX_OPENING_EXTERNAL_ASSETS?'https://opening-assets.local/':'assets/')+'codex-dragon-dossier-silver.png';
-  else screen.dataset.portrait = 'off';
+  const portraits = [...screen.querySelectorAll('img.portrait')];
+  const supplied = window.CODEX_OPENING_CUSTOM_PORTRAIT;
+  const customPortrait = typeof supplied === 'string' && /^https:\/\/opening-portrait\.local\/[0-9a-f]{64}\.png(?![\s\S])/u.test(supplied) ? supplied : null;
+  const scene = window.CODEX_OPENING_PORTRAIT_SCENE;
+  const defaultPortrait = window.CODEX_OPENING_NO_PORTRAIT ? null :
+    (window.CODEX_OPENING_EXTERNAL_ASSETS ? 'https://opening-assets.local/' : 'assets/') + 'codex-dragon-dossier-silver.png';
+  function showPortrait(source) {
+    screen.dataset.portrait = !source ? 'off' : source === customPortrait ? 'custom' : 'builtin';
+    delete screen.dataset.portraitScene;
+    for (const image of portraits) {
+      if (source) image.src = source;
+      else image.removeAttribute('src');
+    }
+  }
+  showPortrait(customPortrait || defaultPortrait);
   const host = window.CODEX_OPENING_PREWARM ? window.chrome?.webview : null;
   const status = document.querySelector('.host-status');
   const send = (action, detail = {}) => host?.postMessage({type: 'codex-opening', action, ...detail});
@@ -25,12 +37,36 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
   const timing = { loaded: 2.32, ready: 3.9, welcome: 5.68, duration: Number(seek.max) };
   const {loaded, ready, welcome, duration} = timing;
   const confirmAt = welcome - .37;
-  const cues = [
-    [0, '光场校准', 'ALIGNING LIGHT FIELD'],
-    portraits.length ? [loading, '形象载入', 'LOADING PORTRAIT'] : [loading, '档案解码', 'DECODING ARCHIVE'],
-    portraits.length ? [loaded, '形象载入完成', 'PORTRAIT LOADED'] : [loaded, '档案已同步', 'ARCHIVE SYNCED'],
-    [ready, '工作台就绪', 'READY TO BEGIN']
-  ];
+  const portraitCues = [[loading, '形象载入', 'LOADING PORTRAIT'], [loaded, '形象载入完成', 'PORTRAIT LOADED']];
+  const emptyCues = [[loading, '档案解码', 'DECODING ARCHIVE'], [loaded, '档案已同步', 'ARCHIVE SYNCED']];
+  const cues = [[0, '光场校准', 'ALIGNING LIGHT FIELD'],
+    ...(screen.dataset.portrait === 'off' ? emptyCues : portraitCues), [ready, '工作台就绪', 'READY TO BEGIN']];
+  async function preparePortrait() {
+    if (screen.dataset.portrait === 'off') return;
+    const decode = () => Promise.all(portraits.map(img => img.decode()));
+    try {
+      await decode();
+      if (customPortrait && Array.isArray(scene) && scene.length === 4 &&
+        scene.every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
+        const [left, top, right, bottom] = scene;
+        if (right > left && bottom > top) {
+          const {naturalWidth, naturalHeight} = portraits[0];
+          const values = {left, top, right, bottom, width: right - left, height: bottom - top};
+          for (const [name, value] of Object.entries(values)) screen.style.setProperty('--scene-' + name, value * 100 + '%');
+          screen.style.setProperty('--scene-aspect', naturalWidth / naturalHeight);
+          screen.dataset.portraitScene = '';
+        }
+      }
+    } catch (error) {
+      if (!customPortrait) throw error;
+      if (defaultPortrait) {
+        showPortrait(defaultPortrait);
+        try { await decode(); return; } catch {}
+      }
+      showPortrait(null);
+      cues.splice(1, 2, ...emptyCues);
+    }
+  }
   const limit = value => Math.max(0, Math.min(1, value));
   const smooth = value => { const t = limit(value); return t * t * (3 - 2 * t); };
   let time = 0, origin = 0, frame = 0, playing = false, resumeOnReturn = false;
@@ -52,7 +88,8 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
     const chapter = time >= ready ? 3 : time >= loaded ? 2 : time >= loading ? 1 : 0;
     const phase = time >= duration ? 'complete' : reveal >= 1 ? 'welcome' : reveal > 0 ? 'opening' : 'archive';
     if (screen.dataset.phase !== phase) screen.dataset.phase = phase;
-    window.renderDossierMotion?.(time, still, timing);
+    // The head and blink rig uses the default portrait's fixed feature coordinates.
+    if (screen.dataset.portrait === 'builtin') window.renderDossierMotion?.(time, still, timing);
     window.renderDossierWater?.(time);
     const values = {
       '--paper': still ? 1 - reveal : Number(reveal < 1),
@@ -165,7 +202,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
       waiting: () => { status.hidden = false; }
     };
     window.addEventListener('pagehide', stop);
-    Promise.all(portraits.map(img => img.decode())).then(() => {
+    preparePortrait().then(() => {
       render(0); prepared = true;
       send('ready', {durationMs: duration * 1000, mode: 'dossier'});
     }).catch(() => send('assetError', {reason: 'portrait-unavailable'}));

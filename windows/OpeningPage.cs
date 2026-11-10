@@ -7,6 +7,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
@@ -19,7 +20,7 @@ internal sealed class OpeningSplash : Form {
 
 internal sealed class OpeningPage {
   readonly CoreWebView2 web;
-  readonly string root,state;
+  readonly string root,state,portraitDirectory;
   OpeningMedia choice;
   internal string Mode {get{return choice.Mode;}}
   internal bool ShowsWorkspaceReady {get{return choice.Mode!=OpeningMedia.Dossier&&choice.SkipAfterSeconds==0;}}
@@ -27,7 +28,14 @@ internal sealed class OpeningPage {
     return kind==CoreWebView2ProcessFailedKind.BrowserProcessExited||
       kind==CoreWebView2ProcessFailedKind.RenderProcessExited||kind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive;
   }
-  internal OpeningPage(CoreWebView2 web,string root,string state,OpeningMedia choice){this.web=web;this.root=root;this.state=MediaStorage.Read(state).FindRoot(MediaStorage.Videos,choice.FileName);this.choice=choice.Available(this.state).ForPackage(root);}
+  internal OpeningPage(CoreWebView2 web,string root,string state,OpeningMedia choice){
+    this.web=web;this.root=root;
+    var storage=MediaStorage.Read(state);
+    this.state=storage.FindRoot(MediaStorage.Videos,choice.FileName);
+    this.choice=choice.Available(this.state).ForPackage(root);
+    var images=storage.FindExistingRoot(MediaStorage.Images,this.choice.CustomPortrait);
+    if(images!=null)portraitDirectory=Path.Combine(images,MediaStorage.Images);
+  }
   internal async Task Prepare(bool managed){
     string setup="window.CODEX_OPENING_PREWARM=true;";
     bool portrait=File.Exists(OpeningMedia.BuiltInPortrait(root));
@@ -35,6 +43,13 @@ internal sealed class OpeningPage {
     if(portrait||choice.Mode==OpeningMedia.Video){
       web.SetVirtualHostNameToFolderMapping(OpeningMedia.AssetHost,OpeningMedia.BuiltInDirectory(root),CoreWebView2HostResourceAccessKind.DenyCors);
       setup+="window.CODEX_OPENING_EXTERNAL_ASSETS=true;";
+    }
+    if(portraitDirectory!=null){
+      web.SetVirtualHostNameToFolderMapping(OpeningMedia.PortraitHost,portraitDirectory,CoreWebView2HostResourceAccessKind.DenyCors);
+      setup+="window.CODEX_OPENING_CUSTOM_PORTRAIT='https://"+OpeningMedia.PortraitHost+"/"+choice.CustomPortrait+"';";
+      string path=Path.Combine(portraitDirectory,choice.CustomPortrait);
+      var bounds=await Task.Run(()=>PortraitScene.ReadBounds(path));
+      if(bounds!=null)setup+="window.CODEX_OPENING_PORTRAIT_SCENE="+new JavaScriptSerializer().Serialize(bounds)+";";
     }
     if(managed)setup+="window.CODEX_OPENING_HOLD_REVEAL=true;";
     if(choice.Mode!=OpeningMedia.Dossier&&choice.SkipAfterSeconds>0)setup+="window.CODEX_OPENING_SKIP_AFTER_SECONDS="+choice.SkipAfterSeconds.ToString(CultureInfo.InvariantCulture)+";";
@@ -47,6 +62,6 @@ internal sealed class OpeningPage {
   internal void Navigate(){web.Navigate(new Uri(Path.Combine(root,choice.Page)).AbsoluteUri);}
   internal bool Fallback(){
     if(choice.Mode==OpeningMedia.Dossier)return false;
-    choice=new OpeningMedia(OpeningMedia.Dossier,null);Navigate();return true;
+    choice=choice.AsDossier();Navigate();return true;
   }
 }

@@ -29,7 +29,8 @@ class OpeningSettings {int transparency=92;string wallpaper="classic",custom,vid
   public bool ReplayOnEnhanced {get;set;}
   int videoSkipAfterSeconds;
   public int VideoSkipAfterSeconds {get{return videoSkipAfterSeconds;}set{videoSkipAfterSeconds=Math.Max(0,value);}}
-  string openingMode=OpeningMedia.Dossier,customOpening;
+  string openingMode=OpeningMedia.Dossier,customOpening,customPortrait;
+  public string CustomPortrait {get{return customPortrait;}set{customPortrait=MediaStorage.ValidImageName(value)?value:null;}}
   public string OpeningMode {get{return openingMode;}set{openingMode=OpeningMedia.Normalize(value);}}
   public string CustomOpening {get{return customOpening;}set{customOpening=OpeningMedia.ValidName(value)?value:null;}}
 }
@@ -92,7 +93,7 @@ partial class ControlPanel : Form {
   readonly Label wallpaperHint=new Label{AutoSize=false,Size=new Size(344,36),ForeColor=Color.FromArgb(100,87,118)};
   string customWallpaper;
   string videoWallpaper;
-  bool importingWallpaper;
+  bool importingImage;
   readonly Label backgroundStatus=new Label{AutoSize=true,Padding=new Padding(8,3,8,3),Margin=new Padding(0,0,10,0)};
   readonly Label backgroundDetail=new Label{AutoSize=true,Padding=new Padding(0,3,0,3),Margin=Padding.Empty,ForeColor=UiShape.Muted};
   readonly Label status=new Label{AutoSize=true};
@@ -125,7 +126,7 @@ partial class ControlPanel : Form {
   }
   static void Apply(OpeningSettings value){
     var previous=ReadSettings();
-    bool changed=previous.OpeningMode!=value.OpeningMode||(value.OpeningMode==OpeningMedia.Custom&&previous.CustomOpening!=value.CustomOpening)||
+    bool changed=previous.CustomPortrait!=value.CustomPortrait||previous.OpeningMode!=value.OpeningMode||(value.OpeningMode==OpeningMedia.Custom&&previous.CustomOpening!=value.CustomOpening)||
       (value.OpeningMode!=OpeningMedia.Dossier&&previous.VideoSkipAfterSeconds!=value.VideoSkipAfterSeconds);
     WriteSettings(value);
     using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){
@@ -434,11 +435,11 @@ partial class ControlPanel : Form {
     var launch=Command(footer,"增强启动 Codex",509,15,151);
     var apply=Command(footer,"保存设置",674,15,126,true);
 
-    var openingPage=Page(openingView,"开屏","选择 Codex 启动时播放的内容，也可以先预览。",600);
+    var openingPage=Page(openingView,"开屏","选择 Codex 启动时播放的内容，也可以先预览。",730);
     Toggle(openingPage,enabled,"自动播放开屏","从官方图标启动时播放所选开屏。",135);
     Rule(openingPage,30,199,548);
     Copy(openingPage,"播放内容",31,222,490,24,10,true);
-    var openingChoice=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="开屏内容"};
+    var openingChoice=new ComboBox{Name="OpeningContent",DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="开屏内容"};
     bool hasBuiltInVideo=OpeningMedia.HasBuiltInVideo(payloadRoot);
     string builtInWallpaper=OpeningMedia.BuiltInPortrait(payloadRoot);
     bool hasDefaultWallpaper=File.Exists(builtInWallpaper);
@@ -447,20 +448,29 @@ partial class ControlPanel : Form {
     Place(openingPage,openingChoice,31,253,389,30);
     var preview=Command(openingPage,"预览动画",436,246,139);
     var openingHint=Copy(openingPage,"",31,294,544,33,9,false,true);
-    Rule(openingPage,30,333,548);
-    Copy(openingPage,"视频自动跳过",31,346,390,22,10,true);
-    Copy(openingPage,"设为 0 播放完整视频，仅用于视频开屏。",31,370,390,25,9,false,true);
+    var portraitSettings=new Panel{Name="DossierPortraitSettings",BackColor=Color.White};
+    Place(openingPage,portraitSettings,0,333,611,127);
+    Rule(portraitSettings,30,0,548);
+    Copy(portraitSettings,"档案版形象",31,14,530,24,10,true);
+    var portraitHint=Copy(portraitSettings,"",31,42,540,25,9,false,true);
+    var choosePortrait=Command(portraitSettings,"选择图片并裁剪…",31,72,144);
+    var resetPortrait=Command(portraitSettings,"恢复默认",188,72,107);
+    var videoSettings=new Panel{Name="OpeningVideoSettings",BackColor=Color.White};
+    Place(openingPage,videoSettings,0,460,611,270);
+    Rule(videoSettings,30,0,548);
+    Copy(videoSettings,"视频自动跳过",31,13,390,22,10,true);
+    Copy(videoSettings,"设为 0 播放完整视频，仅用于视频开屏。",31,37,390,25,9,false,true);
     var videoSkipAfter=new NumericUpDown{Minimum=0,Maximum=Int32.MaxValue,AccessibleName="视频自动跳过秒数",TextAlign=HorizontalAlignment.Right};
-    Place(openingPage,videoSkipAfter,438,352,107,28);
-    Copy(openingPage,"秒",552,354,24,24,9,false,true);
-    Rule(openingPage,30,397,548);
-    Copy(openingPage,"视频素材",31,418,460,22,10,true);
-    Copy(openingPage,"导入的视频可用于开屏、聊天区壁纸，或两处同时使用。",31,444,536,27,9,false,true);
-    var importVideo=Command(openingPage,"选择本地视频…",31,472,164);
-    var importEngine=Command(openingPage,"浏览 Wallpaper Engine…",208,472,216);
-    Rule(openingPage,30,522,548);
+    Place(videoSettings,videoSkipAfter,438,19,107,28);
+    Copy(videoSettings,"秒",552,21,24,24,9,false,true);
+    Rule(videoSettings,30,64,548);
+    Copy(videoSettings,"视频素材",31,85,460,22,10,true);
+    Copy(videoSettings,"导入的视频可用于开屏、聊天区壁纸，或两处同时使用。",31,111,536,27,9,false,true);
+    var importVideo=Command(videoSettings,"选择本地视频…",31,139,164);
+    var importEngine=Command(videoSettings,"浏览 Wallpaper Engine…",208,139,216);
+    Rule(videoSettings,30,189,548);
     var replayOpening=new SwitchControl{Text="增强入口重播开屏",AccessibleName="增强入口重播开屏"};
-    Toggle(openingPage,replayOpening,"增强入口重播开屏","Codex 最小化或留在托盘时可重播，播完回到原会话。",537);
+    Toggle(videoSettings,replayOpening,"增强入口重播开屏","Codex 最小化或留在托盘时可重播，播完回到原会话。",204);
 
     var wallpaperPage=Page(wallpaperView,"壁纸","壁纸随增强入口应用，图片和视频共用显示范围设置。",660);
     Toggle(wallpaperPage,background,"聊天区背景","选择壁纸与透明度，再决定要覆盖的区域。",132);
@@ -553,22 +563,26 @@ partial class ControlPanel : Form {
     string ffmpeg=null;
     cancelConversion.Click+=(s,e)=>{if(conversion!=null){cancelConversion.Enabled=false;conversion.Cancel();}};
     FormClosing+=(s,e)=>{if(conversion!=null&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;closeAfterConversion=true;conversion.Cancel();}};
-    string customOpening=saved.CustomOpening;bool importingVideo=false;
+    string customOpening=saved.CustomOpening,customPortrait=saved.CustomPortrait;bool importingVideo=false;
     openingChoice.SelectedIndex=Math.Max(0,Array.IndexOf(openingModes,saved.OpeningMode));
     videoSkipAfter.Value=saved.VideoSkipAfterSeconds;
     bool keepBuiltInChoice=!hasBuiltInVideo&&saved.OpeningMode==OpeningMedia.Video;
     Func<string> selectedOpening=()=>openingModes[Math.Max(0,openingChoice.SelectedIndex)];
     Action refreshOpening=()=>{
       var mode=selectedOpening();
-      videoSkipAfter.Enabled=mode!=OpeningMedia.Dossier;
+      bool dossier=mode==OpeningMedia.Dossier;
+      portraitSettings.Visible=dossier;
+      videoSettings.Top=portraitSettings.Top+(dossier?portraitSettings.Height:0);
+      openingPage.Height=videoSettings.Bottom;
+      videoSkipAfter.Enabled=!dossier;
       openingHint.Text=mode==OpeningMedia.Custom?(ManagedVideoExists(customOpening)?"已导入 · 可直接预览":"请先导入视频并选择用作开屏"):
         keepBuiltInChoice?(LiteEdition?"本版暂用档案开屏；切回素材版后恢复内置视频。":"内置视频不可用。请从完整解压的素材版打开设置。"):"可直接预览，保存后应用。";
     };
     openingChoice.SelectedIndexChanged+=(s,e)=>{keepBuiltInChoice=false;refreshOpening();};refreshOpening();
     Func<OpeningMedia> chosenOpening=()=>{
       if(changingMedia)throw new IOException("正在更改素材目录，请稍后。");
-      if(importingVideo)throw new Exception("视频正在导入，请稍后重试。");
-      var choice=new OpeningMedia(selectedOpening(),customOpening,(int)videoSkipAfter.Value);
+      if(importingVideo||importingImage)throw new Exception("素材正在导入，请稍后重试。");
+      var choice=new OpeningMedia(selectedOpening(),customOpening,(int)videoSkipAfter.Value,customPortrait);
       if(choice.Mode==OpeningMedia.Custom&&!ManagedVideoExists(choice.FileName))throw new Exception("请先选择有效的 MP4 或 WebM 视频。");
       return choice;
     };
@@ -584,12 +598,20 @@ partial class ControlPanel : Form {
       catch{wallpaperHint.Text="图片不可用，请重新选择，或恢复默认。";}
     };
     wallpaper.SelectedIndexChanged+=(s,e)=>refreshWallpaper();refreshWallpaper();
+    Action refreshPortrait=()=>{
+      choosePortrait.Enabled=!importingImage;
+      resetPortrait.Enabled=customPortrait!=null&&!importingImage;
+      portraitHint.Text=customPortrait==null?
+        (hasDefaultWallpaper?"默认形象 · 推荐透明背景 PNG":"未设置形象 · 推荐透明背景 PNG"):
+        (MediaStorage.Read(StateRoot).FindExistingRoot(MediaStorage.Images,customPortrait)!=null?
+          "自选形象 · 可预览或更换图片":"图片不可用，档案版会回退到默认效果。");
+    };
     Action refreshStorage=()=>{
       storagePath.Text=MediaDirectoryConfirmed()?MediaStorage.Read(StateRoot).Current:"尚未选择 · 可使用 EXE 旁的目录";
-      refreshOpening();refreshWallpaper();
+      refreshOpening();refreshWallpaper();refreshPortrait();
     };
     Func<bool,System.Threading.Tasks.Task<bool>> chooseStorage=async first=>{
-      if(importingVideo||importingWallpaper||changingMedia||updating)return false;
+      if(importingVideo||importingImage||changingMedia||updating)return false;
       bool selected=await ChooseMediaDirectory(first);
       if(!IsDisposed)refreshStorage();
       return selected;
@@ -597,8 +619,38 @@ partial class ControlPanel : Form {
     refreshStorage();
     changeStorage.Click+=async(s,e)=>await chooseStorage(!MediaDirectoryConfirmed());
     Shown+=async(s,e)=>{if(!MediaDirectoryConfirmed())await chooseStorage(true);};
+    choosePortrait.Click+=async(s,e)=>{
+      if(selectedOpening()!=OpeningMedia.Dossier||importingImage||importingVideo||changingMedia||updating)return;
+      using(var dialog=new OpenFileDialog{Title="选择档案版右侧形象",Filter="图片 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",CheckFileExists=true,Multiselect=false}){
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+        if(!MediaDirectoryConfirmed()&&!await chooseStorage(true))return;
+        var mediaRoot=MediaStorage.Read(StateRoot).Current;
+        importingImage=true;refreshPortrait();portraitHint.Text="正在读取图片…";
+        try{
+          using(var image=await System.Threading.Tasks.Task.Run(()=>WallpaperLibrary.Prepare(dialog.FileName))){
+            if(IsDisposed)return;
+            using(var crop=new PortraitCropDialog(image,Font)){
+              if(crop.ShowDialog(this)!=DialogResult.OK)return;
+              portraitHint.Text="正在保存裁剪结果…";
+              var name=await System.Threading.Tasks.Task.Run(()=>{
+                using(var rendered=crop.RenderCrop())return WallpaperLibrary.Store(rendered,mediaRoot);
+              });
+              if(IsDisposed)return;
+              customPortrait=name;
+              notice.Text="形象已裁剪，可先预览，再保存设置。";
+            }
+          }
+        }catch(Exception ex){
+          if(!IsDisposed)MessageBox.Show(this,ex is ArgumentException?ex.Message:"图片无法读取，请选择有效的 PNG 或 JPG。","未导入形象",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        }finally{importingImage=false;if(!IsDisposed)refreshPortrait();}
+      }
+    };
+    resetPortrait.Click+=(s,e)=>{
+      if(importingImage||changingMedia)return;
+      customPortrait=null;refreshPortrait();notice.Text="已选回默认形象，保存设置后应用。";
+    };
     Func<Func<System.Threading.Tasks.Task<string>>,System.Threading.Tasks.Task> importMedia=async source=>{
-      if(importingVideo||importingWallpaper||changingMedia||updating)return;
+      if(importingVideo||importingImage||changingMedia||updating)return;
       if(!MediaDirectoryConfirmed()&&!await chooseStorage(true))return;
       var mediaRoot=MediaStorage.Read(StateRoot).Current;
       importingVideo=true;importVideo.Enabled=importEngine.Enabled=wallpaperVideo.Enabled=wallpaperEngine.Enabled=openingChoice.Enabled=preview.Enabled=false;
@@ -644,29 +696,29 @@ partial class ControlPanel : Form {
     importVideo.Click+=pickVideo;wallpaperVideo.Click+=pickVideo;
     importEngine.Click+=pickEngine;wallpaperEngine.Click+=pickEngine;
     importWallpaper.Click+=async(s,e)=>{using(var dialog=new OpenFileDialog{Title="选择聊天背景图片",Filter="图片 (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",CheckFileExists=true,Multiselect=false}){
-      if(importingWallpaper||importingVideo||changingMedia||updating||dialog.ShowDialog(this)!=DialogResult.OK)return;
+      if(importingImage||importingVideo||changingMedia||updating||dialog.ShowDialog(this)!=DialogResult.OK)return;
       if(!MediaDirectoryConfirmed()&&!await chooseStorage(true))return;
       var mediaRoot=MediaStorage.Read(StateRoot).Current;
-      importingWallpaper=true;importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=false;wallpaperHint.Text="正在准备图片…";
+      importingImage=true;importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=false;wallpaperHint.Text="正在准备图片…";
       try{var name=await System.Threading.Tasks.Task.Run(()=>WallpaperLibrary.Import(dialog.FileName,mediaRoot));if(IsDisposed)return;customWallpaper=name;wallpaper.SelectedIndex=imageWallpaper;refreshWallpaper();notice.Text="图片已准备好，点击保存设置后应用。";}
       catch(Exception ex){if(!IsDisposed){wallpaperHint.Text="导入失败，原选择已保留。";MessageBox.Show(this,ex is ArgumentException?ex.Message:"图片无法读取，请选择有效的 PNG 或 JPG 图片。","未导入图片",MessageBoxButtons.OK,MessageBoxIcon.Information);}}
-      finally{importingWallpaper=false;if(!IsDisposed)importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=enabled.Checked&&background.Checked;}
+      finally{importingImage=false;if(!IsDisposed)importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=enabled.Checked&&background.Checked;}
     }};
     resetWallpaper.Click+=(s,e)=>{wallpaper.SelectedIndex=0;refreshWallpaper();notice.Text="已选回默认壁纸，点击保存设置后应用。";};
     Action wallpaperControls=()=>{
       autoStart.Enabled=background.Enabled=enabled.Checked;
       coverInput.Enabled=coverSidebar.Enabled=glass.Enabled=transparency.Enabled=enabled.Checked&&background.Checked;
-      importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=enabled.Checked&&background.Checked&&!importingWallpaper;
+      importWallpaper.Enabled=resetWallpaper.Enabled=wallpaper.Enabled=enabled.Checked&&background.Checked&&!importingImage;
     };
     enabled.CheckedChanged+=(s,e)=>wallpaperControls();background.CheckedChanged+=(s,e)=>wallpaperControls();wallpaperControls();
     enabled.CheckedChanged+=(s,e)=>{if(!enabled.Checked){autoStart.Checked=false;background.Checked=false;}};
     Action save=()=>{
-      if(importingWallpaper)throw new Exception("图片正在准备，请稍后保存。");
+      if(importingImage)throw new Exception("图片正在准备，请稍后保存。");
       if(wallpaper.SelectedIndex==imageWallpaper&&(customWallpaper==null||!File.Exists(ManagedImagePath(customWallpaper))))throw new Exception("请先选择一张有效图片，或恢复默认。");
       if(wallpaper.SelectedIndex==movieWallpaper&&background.Checked&&!ManagedVideoExists(videoWallpaper))throw new Exception("请先导入有效的视频，或恢复默认。");
       var choice=chosenOpening();
       var currentStorage=ReadSettings();
-      Apply(new OpeningSettings{MediaDirectory=currentStorage.MediaDirectory,PreviousMediaDirectories=currentStorage.PreviousMediaDirectories,OpeningMode=keepBuiltInChoice?OpeningMedia.Video:choice.Mode,CustomOpening=choice.FileName,VideoSkipAfterSeconds=choice.SkipAfterSeconds,
+      Apply(new OpeningSettings{MediaDirectory=currentStorage.MediaDirectory,PreviousMediaDirectories=currentStorage.PreviousMediaDirectories,OpeningMode=keepBuiltInChoice?OpeningMedia.Video:choice.Mode,CustomOpening=choice.FileName,CustomPortrait=choice.CustomPortrait,VideoSkipAfterSeconds=choice.SkipAfterSeconds,
         SoundEnabled=saved.SoundEnabled,ReplayOnEnhanced=replayOpening.Checked,Enabled=enabled.Checked,StartWithWindows=enabled.Checked&&autoStart.Checked,
         BackgroundEnabled=enabled.Checked&&background.Checked,GlassEnabled=glass.Checked,CoverInput=coverInput.Checked,CoverSidebar=coverSidebar.Checked,
         ReadingBackdrop=saved.ReadingBackdrop,BackgroundTransparency=transparency.Value,Wallpaper=wallpaper.SelectedIndex==movieWallpaper?"video":wallpaper.SelectedIndex==imageWallpaper?"custom":"classic",
@@ -675,9 +727,9 @@ partial class ControlPanel : Form {
     apply.Click+=(s,e)=>{try{save();notice.Text="设置已保存。两种入口可同时使用。";RefreshStatus();}catch(Exception ex){MessageBox.Show(ex.Message,"无法应用设置",MessageBoxButtons.OK,MessageBoxIcon.Error);}};
     launch.Click+=(s,e)=>{try{save();LaunchEnhanced();notice.Text="增强启动已请求。";}catch(Exception ex){MessageBox.Show(ex.Message,"无法增强启动");}};
     shortcut.Click+=(s,e)=>{try{save();CreateShortcut();notice.Text="已创建桌面“Codex 增强启动”，官方快捷方式保持原样。";}catch(Exception ex){MessageBox.Show(ex.Message,"无法创建快捷方式");}};
-    preview.Click+=(s,e)=>{try{var choice=chosenOpening();Process.Start(new ProcessStartInfo(Path.Combine(payloadRoot,"CodexOpeningObserver.exe"),"\""+payloadRoot+"\" --preview --opening="+choice.PreviewArgument()+" --skip-after="+choice.SkipAfterSeconds){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=payloadRoot});}catch(Exception ex){MessageBox.Show(ex.Message,"无法预览");}};
+    preview.Click+=(s,e)=>{try{var choice=chosenOpening();Process.Start(new ProcessStartInfo(Path.Combine(payloadRoot,"CodexOpeningObserver.exe"),"\""+payloadRoot+"\" --preview --opening="+choice.PreviewArgument()+" --skip-after="+choice.SkipAfterSeconds+" --portrait="+(choice.CustomPortrait??"default")){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=payloadRoot});}catch(Exception ex){MessageBox.Show(ex.Message,"无法预览");}};
     logs.Click+=(s,e)=>{Directory.CreateDirectory(StateRoot);Process.Start("explorer.exe","\""+StateRoot+"\"");};
-    BuildAboutPage(aboutView,updated,()=>importingVideo||importingWallpaper||changingMedia);
+    BuildAboutPage(aboutView,updated,()=>importingVideo||importingImage||changingMedia);
     timer.Tick+=(s,e)=>RefreshStatus();timer.Start();FormClosed+=(s,e)=>{timer.Dispose();if(wallpaperPreview.Image!=null)wallpaperPreview.Image.Dispose();if(logo.Image!=null)logo.Image.Dispose();};RefreshStatus();
   }
   void RefreshStatus(){

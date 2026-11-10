@@ -11,13 +11,14 @@ $folder=Join-Path $repo ('.local-tests\media-storage-'+[Guid]::NewGuid().ToStrin
 New-Item -ItemType Directory -Path $folder | Out-Null
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $storage=Join-Path $repo 'windows\MediaStorage.cs'
+$opening=Join-Path $repo 'windows\OpeningMedia.cs'
 $storageTest=Join-Path $folder 'MediaStorageTests.exe'
-& $compiler /nologo /codepage:65001 /target:exe /platform:x64 /reference:System.Web.Extensions.dll ('/out:'+$storageTest) $storage (Join-Path $repo 'tools\MediaStorageTests.cs')
+& $compiler /nologo /codepage:65001 /target:exe /platform:x64 /reference:System.Web.Extensions.dll ('/out:'+$storageTest) $storage $opening (Join-Path $repo 'tools\MediaStorageTests.cs')
 if($LASTEXITCODE -ne 0){throw 'Media storage test compilation failed.'}
 & $storageTest $folder
 if($LASTEXITCODE -ne 0){throw 'Media storage tests failed.'}
 $updatesTest=Join-Path $folder 'AppUpdateTests.exe'
-& $compiler /nologo /codepage:65001 /target:exe /platform:x64 /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/out:'+$updatesTest) $storage (Join-Path $repo 'windows\OpeningMedia.cs') (Join-Path $repo 'windows\AppUpdate.cs') (Join-Path $repo 'tools\AppUpdateTests.cs')
+& $compiler /nologo /codepage:65001 /target:exe /platform:x64 /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/out:'+$updatesTest) $storage $opening (Join-Path $repo 'windows\AppUpdate.cs') (Join-Path $repo 'tools\AppUpdateTests.cs')
 if($LASTEXITCODE -ne 0){throw 'Update test compilation failed.'}
 $manifest=Join-Path $dist 'CodexOpening-update.json'
 foreach($asset in @('CodexOpening-Lite.exe','CodexOpening-Full.zip')){

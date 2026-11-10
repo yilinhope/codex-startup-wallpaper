@@ -43,7 +43,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $buildVersion=Join-Path $work 'BuildVersion.cs'
 $buildId=([DateTime]::UtcNow.Ticks).ToString([Globalization.CultureInfo]::InvariantCulture)
-$sources=@('ControlPanel.cs','ControlPanel.Media.cs','MediaStorage.cs','AboutPage.cs','AppUpdate.cs','WallpaperLibrary.cs','TaskbarIdentity.cs','ShortcutBinding.cs','OpeningMedia.cs','WallpaperEngineVideo.cs','VideoConversion.cs') |
+$sources=@('ControlPanel.cs','ControlPanel.Media.cs','MediaStorage.cs','AboutPage.cs','AppUpdate.cs','WallpaperLibrary.cs','PortraitCrop.cs','PortraitCropDialog.cs','TaskbarIdentity.cs','ShortcutBinding.cs','OpeningMedia.cs','WallpaperEngineVideo.cs','VideoConversion.cs') |
   ForEach-Object { Join-Path $repo ('windows\'+$_) }
 
 $zip=Join-Path $work 'opening-payload.zip'

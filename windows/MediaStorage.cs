@@ -44,6 +44,7 @@ internal sealed class MediaStorage {
       return full.Length==root.Length?root:full.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
     }catch(ArgumentException){return null;}catch(NotSupportedException){return null;}catch(IOException){return null;}
   }
+  internal static bool ValidImageName(string name){return ValidName(Images,name);}
   static bool ValidName(string folder,string name){
     return name!=null&&Regex.IsMatch(name,folder==Images?@"\A[0-9a-f]{64}\.png\z":@"\A[0-9a-f]{64}\.(mp4|webm)\z");
   }
@@ -57,14 +58,15 @@ internal sealed class MediaStorage {
         FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose))probe.WriteByte(0);
     return root;
   }
-  internal string FindRoot(string folder,string name){
+  internal string FindRoot(string folder,string name){return FindExistingRoot(folder,name)??Current;}
+  internal string FindExistingRoot(string folder,string name){
     if(ValidName(folder,name))foreach(var root in Roots){
       try{
         var dir=Path.Combine(root,folder);var file=Path.Combine(dir,name);
         if(File.Exists(file)&&Plain(root)&&Plain(dir)&&Plain(file))return root;
       }catch(IOException){}catch(UnauthorizedAccessException){}
     }
-    return Current;
+    return null;
   }
   static IEnumerable<string> Files(string root,string folder){
     var dir=Path.Combine(root,folder);

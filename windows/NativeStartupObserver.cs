@@ -33,7 +33,7 @@ class NativeStartupObserver : ApplicationContext {
   class Owner : IWin32Window {public IntPtr Handle {get;private set;} public Owner(IntPtr h){Handle=h;}}
   readonly string root,log,testExe;
   readonly string stateRoot;
-  readonly string previewOpening;
+  readonly string previewOpening,previewPortrait;
   readonly int previewSkipAfter;
   readonly StartupTrace trace;
   readonly Stopwatch pendingClock=new Stopwatch(),playClock=new Stopwatch();
@@ -55,8 +55,8 @@ class NativeStartupObserver : ApplicationContext {
   DateTime began,rebuildAt=DateTime.MaxValue;
   static Mutex singleton;
 
-  NativeStartupObserver(string directory,bool seed,string test,bool previewMode,string previewOpening,int previewSkipAfter) {
-    root=Path.GetFullPath(directory);testExe=test;preview=previewMode;this.previewOpening=previewOpening;this.previewSkipAfter=previewSkipAfter;
+  NativeStartupObserver(string directory,bool seed,string test,bool previewMode,string previewOpening,int previewSkipAfter,string previewPortrait) {
+    root=Path.GetFullPath(directory);testExe=test;preview=previewMode;this.previewOpening=previewOpening;this.previewSkipAfter=previewSkipAfter;this.previewPortrait=previewPortrait;
     stopSignal=new EventWaitHandle(false,EventResetMode.AutoReset,preview?"Local\\CodexOpeningPreviewStop":"Local\\CodexOpeningObserverStop");
     var state=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenAI","CodexOpening");
     stateRoot=state;
@@ -135,7 +135,7 @@ class NativeStartupObserver : ApplicationContext {
           End("renderer-failed");
         }));
       };
-      var opening=new OpeningPage(web,root,stateRoot,OpeningMedia.Read(stateRoot,preview?previewOpening:null,previewSkipAfter));
+      var opening=new OpeningPage(web,root,stateRoot,OpeningMedia.Read(stateRoot,preview?previewOpening:null,previewSkipAfter,previewPortrait));
       web.WebMessageReceived+=(s,e)=>{
         if(closing||browser!=control||rebuildAt!=DateTime.MaxValue)return;
         try{var m=json.Deserialize<Dictionary<string,object>>(e.WebMessageAsJson);if(!m.ContainsKey("type")||(string)m["type"]!="codex-opening")return;
@@ -217,11 +217,11 @@ class NativeStartupObserver : ApplicationContext {
   }
   protected override void ExitThreadCore(){if(closing)return;closing=true;timer.Stop();stopSignal.Dispose();if(hook!=IntPtr.Zero)UnhookWinEvent(hook);if(foregroundHook!=IntPtr.Zero)UnhookWinEvent(foregroundHook);trace.Write("observer-exit");if(browser!=null)browser.Dispose();overlay.Dispose();base.ExitThreadCore();}
   [STAThread] static void Main(string[] args){
-    if(args.Length<1)return;string test=null,previewOpening=null;bool seed=false,preview=false;int previewSkipAfter=0;
-    foreach(var a in args){if(a=="--seed-existing")seed=true;if(a=="--preview")preview=true;if(a.StartsWith("--test-exe="))test=Path.GetFullPath(a.Substring(11));if(a.StartsWith("--opening="))previewOpening=a.Substring(10);if(a.StartsWith("--skip-after="))previewSkipAfter=OpeningMedia.ParseSkipAfter(a.Substring(13));}
+    if(args.Length<1)return;string test=null,previewOpening=null,previewPortrait=null;bool seed=false,preview=false;int previewSkipAfter=0;
+    foreach(var a in args){if(a=="--seed-existing")seed=true;if(a=="--preview")preview=true;if(a.StartsWith("--test-exe="))test=Path.GetFullPath(a.Substring(11));if(a.StartsWith("--opening="))previewOpening=a.Substring(10);if(a.StartsWith("--skip-after="))previewSkipAfter=OpeningMedia.ParseSkipAfter(a.Substring(13));if(a.StartsWith("--portrait="))previewPortrait=a.Substring(11);}
     bool fresh;singleton=new Mutex(true,preview?"Local\\CodexOpeningObserverPreview":test==null?"Local\\CodexOpeningObserver":"Local\\CodexOpeningObserverTest",out fresh);if(!fresh)return;
     try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
     Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-    Application.Run(new NativeStartupObserver(args[0],seed,test,preview,previewOpening,previewSkipAfter));GC.KeepAlive(singleton);
+    Application.Run(new NativeStartupObserver(args[0],seed,test,preview,previewOpening,previewSkipAfter,previewPortrait));GC.KeepAlive(singleton);
   }
 }
