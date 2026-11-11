@@ -43,7 +43,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $buildVersion=Join-Path $work 'BuildVersion.cs'
 $buildId=([DateTime]::UtcNow.Ticks).ToString([Globalization.CultureInfo]::InvariantCulture)
-$sources=@('ControlPanel.cs','ControlPanel.Media.cs','MediaStorage.cs','AboutPage.cs','AppUpdate.cs','WallpaperLibrary.cs','PortraitCrop.cs','PortraitCropDialog.cs','TaskbarIdentity.cs','ShortcutBinding.cs','OpeningMedia.cs','WallpaperEngineVideo.cs','VideoConversion.cs') |
+$sources=@('ControlPanel.cs','ControlPanel.Media.cs','ControlPanel.Installation.cs','InstallationLocation.cs','ReleaseMaintenance.cs','MediaStorage.cs','AboutPage.cs','AppUpdate.cs','WallpaperLibrary.cs','PortraitCrop.cs','PortraitCropDialog.cs','TaskbarIdentity.cs','ShortcutBinding.cs','OpeningMedia.cs','WallpaperEngineVideo.cs','VideoConversion.cs') |
   ForEach-Object { Join-Path $repo ('windows\'+$_) }
 
 $zip=Join-Path $work 'opening-payload.zip'
@@ -71,7 +71,7 @@ foreach($variant in $variants){
 [assembly: System.Reflection.AssemblyFileVersion("$version.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion("$version+build.$buildId")]
 "@)
-  & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/resource:'+$zip+',opening-payload.zip') ('/win32icon:'+(Join-Path $repo 'assets\icons\launch.ico')) ('/out:'+$exe) $buildVersion $sources
+  & $compiler /nologo /codepage:65001 /target:winexe /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Management.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/resource:'+$zip+',opening-payload.zip') ('/win32icon:'+(Join-Path $repo 'assets\icons\launch.ico')) ('/out:'+$exe) $buildVersion $sources
   if($LASTEXITCODE -ne 0){throw "Control panel compilation failed: $variant."}
   $verifyLog=Join-Path $repo ('.build\package-verify'+$suffix+'.log')
   $errorLog=Join-Path $repo ('.build\package-verify-error'+$suffix+'.log')

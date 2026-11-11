@@ -6,16 +6,40 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 using System;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
 internal sealed class OpeningSplash : Form {
+  [DllImport("user32.dll")]
+  static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+
   // A fully opaque splash can keep Chromium from painting underneath.
   internal const double VisibleOpacity=254.0/255;
   internal bool Prewarming=true;
+  IntPtr foregroundYieldedTo;
   protected override bool ShowWithoutActivation {get{return Prewarming;}}
+
+  internal void ResetFocus(){foregroundYieldedTo=IntPtr.Zero;}
+
+  internal bool UpdateForeground(IntPtr foreground,bool related){
+    if(related){
+      if(foregroundYieldedTo==IntPtr.Zero)return false;
+      foregroundYieldedTo=IntPtr.Zero;
+      TopMost=true;
+      return true;
+    }
+    if(foreground==IntPtr.Zero||foregroundYieldedTo==foreground)return false;
+    foregroundYieldedTo=foreground;
+    // Keep playback alive while allowing the foreground application to cover it.
+    const uint keepBoundsNoActivate=0x0001|0x0002|0x0010;
+    TopMost=false;
+    if(!SetWindowPos(Handle,foreground,0,0,0,0,keepBoundsNoActivate))
+      SetWindowPos(Handle,new IntPtr(1),0,0,0,0,keepBoundsNoActivate);
+    return true;
+  }
 }
 
 internal sealed class OpeningPage {

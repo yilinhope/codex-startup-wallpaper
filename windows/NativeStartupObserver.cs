@@ -155,7 +155,7 @@ class NativeStartupObserver : ApplicationContext {
     if(!ready||playing||pending==IntPtr.Zero)return;
     if(NativeTriggerPolicy.Expired(pendingClock.Elapsed.TotalMilliseconds)){trace.Write("skip-late",new{waitMs=pendingClock.ElapsedMilliseconds,reason="startup-window-expired"});Log("skip-late "+pendingClock.ElapsedMilliseconds);pending=IntPtr.Zero;return;}
     Rectangle frame;if(!OpeningWindowPlacement.TryFrame(pending,out frame))return;
-    if(!ForegroundFor(pending))return;
+    if(!ForegroundFor(pending,GetForegroundWindow()))return;
     target=pending;pending=IntPtr.Zero;
     if(!IsWindow(target)||IsIconic(target))return;
     if(showWorkspaceReady&&testExe==null){
@@ -163,7 +163,7 @@ class NativeStartupObserver : ApplicationContext {
       try{using(var app=Process.GetProcessById((int)pid))workspaceLog=WorkspaceStartupLog.ForProcess(app);}
       catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
     }
-    nextReadyPoll=0;
+    nextReadyPoll=0;overlay.ResetFocus();
     playing=true;firstFrame=false;playClock.Restart();began=DateTime.UtcNow;overlay.Prewarming=false;overlay.Opacity=OpeningSplash.VisibleOpacity;overlay.Bounds=frame;overlay.TopMost=true;trace.Write("overlay-shown",new{detectedToShowMs=pendingClock.ElapsedMilliseconds});
     bool focus=GetForegroundWindow()==target;
     var control=browser;
@@ -176,7 +176,7 @@ class NativeStartupObserver : ApplicationContext {
   async void BeginPreview(){
     var area=Screen.PrimaryScreen.WorkingArea;int w=Math.Min(1280,area.Width-80),h=Math.Min(720,area.Height-80);
     overlay.Bounds=new Rectangle(area.Left+(area.Width-w)/2,area.Top+(area.Height-h)/2,w,h);
-    playing=true;firstFrame=false;playClock.Restart();began=DateTime.UtcNow;overlay.Prewarming=false;overlay.Show();overlay.Activate();browser.Focus();trace.Write("preview-shown");
+    playing=true;firstFrame=false;playClock.Restart();began=DateTime.UtcNow;overlay.Prewarming=false;overlay.ResetFocus();overlay.Show();overlay.Activate();browser.Focus();trace.Write("preview-shown");
     try{await browser.CoreWebView2.ExecuteScriptAsync("window.launcherUI.beginLaunch()");Log("playing");}catch(Exception e){Log(e.Message);End("start-error");}
   }
   void CheckWorkspaceReady(){
@@ -189,7 +189,7 @@ class NativeStartupObserver : ApplicationContext {
       web.ExecuteScriptAsync("window.launcherUI.workspaceReady()");
     }catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}catch(COMException){}
   }
-  bool ForegroundFor(IntPtr window){var foreground=GetForegroundWindow();if(foreground==overlay.Handle)return true;uint a,b;GetWindowThreadProcessId(window,out a);GetWindowThreadProcessId(foreground,out b);return a!=0&&a==b;}
+  bool ForegroundFor(IntPtr window,IntPtr foreground){if(foreground==overlay.Handle)return true;uint a,b;GetWindowThreadProcessId(window,out a);GetWindowThreadProcessId(foreground,out b);return a!=0&&a==b;}
   void Follow(){
     if(!playing){
       if(pending!=IntPtr.Zero&&NativeTriggerPolicy.Expired(pendingClock.Elapsed.TotalMilliseconds)){trace.Write("skip-late",new{waitMs=pendingClock.ElapsedMilliseconds,reason=ready?"not-foreground":"renderer-not-ready"});Log("skip-late "+pendingClock.ElapsedMilliseconds);pending=IntPtr.Zero;}
@@ -200,7 +200,14 @@ class NativeStartupObserver : ApplicationContext {
       Rectangle frame;
       if(!OpeningWindowPlacement.TryFrame(target,out frame)){End("target-hidden");return;}
       if(overlay.Bounds!=frame)overlay.Bounds=frame;
-      if(playClock.ElapsedMilliseconds>=HandoffPolicy.FocusSettleMs&&!ForegroundFor(target)){End("focus-left");return;}
+      if(playClock.ElapsedMilliseconds>=HandoffPolicy.FocusSettleMs){
+        var foreground=GetForegroundWindow();
+        bool related=ForegroundFor(target,foreground);
+        if(overlay.UpdateForeground(foreground,related)){
+          uint foregroundPid;GetWindowThreadProcessId(foreground,out foregroundPid);
+          trace.Write(related?"focus-restored":"focus-yielded",new{foregroundPid});
+        }
+      }
       if(!firstFrame&&playClock.ElapsedMilliseconds>HandoffPolicy.FirstFrameDeadlineMs){End("first-frame-timeout");return;}
       CheckWorkspaceReady();
     }

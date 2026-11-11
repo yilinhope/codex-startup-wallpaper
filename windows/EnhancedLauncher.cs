@@ -27,7 +27,6 @@ class EnhancedLauncher:ApplicationContext {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out RECT rect);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int width,int height,uint flags);
   [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h,int command);
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [StructLayout(LayoutKind.Sequential)] struct RECT {public int left,top,right,bottom;}
@@ -51,7 +50,7 @@ class EnhancedLauncher:ApplicationContext {
   bool replayRequested,replaying,replayOnly;
   readonly bool detached;
   string rendererFailure;
-  IntPtr foregroundBeforeShow,foregroundYieldedTo;
+  IntPtr foregroundBeforeShow;
   double filmDuration=10;
   double? skippedAt;
   Process app,helper;string exe;bool preflightComplete,launching,started,playing,filmEnded,released,closing,revealAllowed,waitingShown;DateTime helperAttempt=DateTime.MinValue,statusRead=DateTime.MinValue;bool workspaceReady;IntPtr target;
@@ -187,7 +186,7 @@ class EnhancedLauncher:ApplicationContext {
     if(!preflightComplete||!rendererReady||(app!=null&&!replaying)||playing||released||closing)return;
     if(replaying&&OpenClientWindow(app.Id)!=IntPtr.Zero){Release("reused");return;}
     foregroundBeforeShow=GetForegroundWindow();
-    splash.Hide();splash.Prewarming=false;
+    splash.Hide();splash.Prewarming=false;splash.ResetFocus();
     splash.Bounds=OpeningWindowPlacement.Recall(splash);
     splash.Opacity=OpeningSplash.VisibleOpacity;splash.TopMost=true;
     playing=true;filmClock.Restart();splash.Show();splash.Activate();browser.Focus();
@@ -272,28 +271,17 @@ class EnhancedLauncher:ApplicationContext {
   bool KeepPlayingForFocus(IntPtr foreground,uint foregroundPid){
     bool related=foreground==splash.Handle||foregroundPid==app.Id;
     if(filmClock.ElapsedMilliseconds>=HandoffPolicy.FocusSettleMs)acquiredFocus|=related;
-    if(HandoffPolicy.FocusLeft(filmClock.Elapsed.TotalMilliseconds,acquiredFocus,foreground!=IntPtr.Zero&&!related,foreground==foregroundBeforeShow)){
-      if(replaying){Release("focus-left");return false;}
-      if(foregroundYieldedTo!=foreground){
-        // Let the foreground app cover the splash without ending a cold-start handoff.
-        const uint keepBoundsNoActivate=0x0001|0x0002|0x0010;
-        splash.TopMost=false;
-        if(!SetWindowPos(splash.Handle,foreground,0,0,0,0,keepBoundsNoActivate))
-          SetWindowPos(splash.Handle,new IntPtr(1),0,0,0,0,keepBoundsNoActivate);
-        foregroundYieldedTo=foreground;
-        trace.Write("focus-yielded",new{foregroundPid,workspaceReady});
-      }
-    }else if(related&&foregroundYieldedTo!=IntPtr.Zero){
-      foregroundYieldedTo=IntPtr.Zero;splash.TopMost=true;
-      trace.Write("focus-restored",new{foregroundPid,workspaceReady});
-    }
+    bool focusLeft=HandoffPolicy.FocusLeft(filmClock.Elapsed.TotalMilliseconds,acquiredFocus,foreground!=IntPtr.Zero&&!related,foreground==foregroundBeforeShow);
+    if(focusLeft&&replaying){Release("focus-left");return false;}
+    if((related||focusLeft)&&splash.UpdateForeground(foreground,related))
+      trace.Write(related?"focus-restored":"focus-yielded",new{foregroundPid,workspaceReady});
     return true;
   }
   void UpdateClient(){
     target=MainWindow();if(target!=IntPtr.Zero&&!windowWasReady){windowWasReady=true;trace.Write("client-window-ready",new{pid=app.Id});}
     if(!replayOnly&&target!=IntPtr.Zero&&target!=taskbarWindow&&DateTime.UtcNow-taskbarAttempt>TimeSpan.FromSeconds(5)){
       taskbarAttempt=DateTime.UtcNow;
-      try{if(taskbar!=null){taskbar.Dispose();taskbar=null;}string install=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CodexOpening");taskbarIcon=TaskbarIdentity.CacheOfficialIcon(exe,Path.Combine(install,"icons"));taskbar=new TaskbarIdentity(target,app.Id,taskbarIcon,"\""+Path.Combine(install,"CodexOpening.exe")+"\" --launch");taskbarWindow=target;Log("taskbar-icon-applied");}catch(Exception e){Log("taskbar-icon-error "+e.Message);}
+      try{if(taskbar!=null){taskbar.Dispose();taskbar=null;}string install=InstallationLocation.Read(state);taskbarIcon=TaskbarIdentity.CacheOfficialIcon(exe,Path.Combine(install,"icons"));taskbar=new TaskbarIdentity(target,app.Id,taskbarIcon,"\""+Path.Combine(install,"CodexOpening.exe")+"\" --launch");taskbarWindow=target;Log("taskbar-icon-applied");}catch(Exception e){Log("taskbar-icon-error "+e.Message);}
     }
     if(DateTime.UtcNow-statusRead>TimeSpan.FromMilliseconds(playing?250:1000)){
       statusRead=DateTime.UtcNow;

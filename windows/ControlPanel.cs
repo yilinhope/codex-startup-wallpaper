@@ -72,9 +72,9 @@ class ActionButton : Button {
 partial class ControlPanel : Form {
   const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
   const string RunName="CodexOpeningObserver";
-  static readonly string InstallRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","CodexOpening");
   static readonly string StateRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenAI","CodexOpening");
-  static readonly string InstalledExe=Path.Combine(InstallRoot,AppUpdate.InstallerName);
+  static string InstallRoot;
+  static string InstalledExe {get{return Path.Combine(InstallRoot,AppUpdate.InstallerName);}}
   static readonly bool LiteEdition=AppUpdate.IsLite(FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location));
   static readonly string SettingsFile=Path.Combine(StateRoot,"manager-settings.json");
   static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
@@ -139,7 +139,8 @@ partial class ControlPanel : Form {
   static string Hash(byte[] bytes){using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
   static string Extract(){
     var bytes=Payload();var hash=Hash(bytes);var destination=Path.Combine(InstallRoot,"releases",hash.Substring(0,16)+(LiteEdition?"-lite":"-full"));
-    var marker=Path.Combine(destination,".complete");if(File.Exists(marker))return destination;
+    var marker=Path.Combine(destination,".complete");
+    if(File.Exists(marker)){File.SetLastWriteTimeUtc(marker,DateTime.UtcNow);return destination;}
     Directory.CreateDirectory(destination);
     using(var archive=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
       foreach(var entry in archive.Entries){
@@ -151,12 +152,15 @@ partial class ControlPanel : Form {
     }
     File.WriteAllText(marker,hash);return destination;
   }
-  static string PreparePackage(bool install){
+  static string PreparePackage(bool install,bool chooseLocation=false){
     using(var gate=new Mutex(false,"Local\\CodexOpeningInstall")){
       bool entered=false;
       try{
         try{entered=gate.WaitOne(TimeSpan.FromSeconds(30));}catch(AbandonedMutexException){entered=true;}
         if(!entered)throw new IOException("另一处正在准备 Codex 开屏，请稍后重试。");
+        InstallRoot=InstallationLocation.Read(StateRoot);
+        if(chooseLocation&&!InstallationLocation.Known(StateRoot,InstallRoot))InstallRoot=ChooseInstallationDirectory();
+        InstallRoot=InstallationLocation.Validate(InstallRoot,StateRoot);
         var current=Assembly.GetExecutingAssembly().Location;
         var assets=!LiteEdition&&install&&!String.Equals(current,InstalledExe,StringComparison.OrdinalIgnoreCase)?
           OpeningMedia.ValidatePackageAssets(current):null;
@@ -169,7 +173,7 @@ partial class ControlPanel : Form {
             if(File.Exists(marker))File.Replace(temp,marker,null);else File.Move(temp,marker);
           }
         }
-        if(install)InstallSelf();
+        if(install){InstallSelf();InstallationLocation.Save(StateRoot,InstallRoot);}
         return directory;
       }finally{if(entered)gate.ReleaseMutex();}
     }
@@ -505,7 +509,7 @@ partial class ControlPanel : Form {
     Copy(wallpaperPage,"仅淡化消息背后的壁纸。壁纸生效时可即时切换。",31,623,375,26,9,false,true);
     var readingBackdrop=Command(wallpaperPage,"正文淡底：已关闭",422,600,152);
 
-    var toolsPage=Page(toolsView,"启动与维护","管理素材目录、开机启动和桌面快捷方式。",648);
+    var toolsPage=Page(toolsView,"启动与维护","管理素材目录、开机启动和桌面快捷方式。",802);
     Copy(toolsPage,"素材存储位置",31,135,535,24,10,true);
     var storagePath=new TextBox{ReadOnly=true,AccessibleName="当前素材存储位置"};
     Place(toolsPage,storagePath,31,165,393,28);
@@ -528,6 +532,16 @@ partial class ControlPanel : Form {
     Copy(toolsPage,"诊断日志",31,575,407,24,10,true);
     Copy(toolsPage,"查看开屏、后台监听和聊天区背景的运行记录。",31,605,407,26,9,false,true);
     var logs=Command(toolsPage,"查看日志",453,585,122);
+    Rule(toolsPage,30,651,548);
+    Copy(toolsPage,"程序安装位置",31,674,535,24,10,true);
+    var installPath=new TextBox{ReadOnly=true,Text=InstallRoot,AccessibleName="当前程序安装位置"};
+    Place(toolsPage,installPath,31,706,364,28);
+    var openInstall=Command(toolsPage,"打开安装目录",409,700,166);
+    Copy(toolsPage,"开机自启、图标绑定和更新共用此目录。",31,746,544,28,9,false,true);
+    openInstall.Click+=(s,e)=>{
+      try{Process.Start(new ProcessStartInfo(InstallRoot){UseShellExecute=true});}
+      catch(Exception ex){MessageBox.Show(this,ex.Message,"无法打开安装目录",MessageBoxButtons.OK,MessageBoxIcon.Information);}
+    };
     bind.Click+=async(s,e)=>{bind.Enabled=restore.Enabled=false;notice.Text="正在查找桌面和任务栏中的官方 Codex 快捷方式…";try{
       var official=await System.Threading.Tasks.Task.Run(()=>ShortcutBinding.DiscoverOfficial());
       var found=await OnStaThread(()=>bindings.Discover(official));if(IsDisposed)return;string selected;var action=ChooseShortcut(found,out selected);
@@ -787,6 +801,7 @@ partial class ControlPanel : Form {
     bool applying=mode=="--apply-update",updated=mode=="--updated";
     try{
       if(mode=="--verify"){Verify();return;}
+      InstallRoot=InstallationLocation.Read(StateRoot);
       if(applying||updated){
         var exe=Assembly.GetExecutingAssembly().Location;
         var version=new Version(Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
@@ -796,7 +811,8 @@ partial class ControlPanel : Form {
       bool background=mode=="--background",enhanced=mode=="--launch";
       if(!background&&!enhanced){bool fresh;settingsMutex=new Mutex(true,"Local\\CodexOpeningSettings",out fresh);if(!fresh){MessageBox.Show("设置窗口已经打开。请先关闭，再打开新版。");return;}}
       if(applying)Verify();
-      payloadRoot=PreparePackage(!background);
+      if(!background){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);}
+      payloadRoot=PreparePackage(!background,mode==null||enhanced);
       if(applying){StartUpdateChild(InstalledExe,"--updated",false);return;}
       if(enhanced){EnsureObserverVersion();LaunchEnhanced();return;}
       if(background){var saved=ReadSettings();if(saved.Enabled)StartObserver(false);return;}
@@ -806,7 +822,11 @@ partial class ControlPanel : Form {
       if(updated||(mode==null&&!String.Equals(Assembly.GetExecutingAssembly().Location,InstalledExe,StringComparison.OrdinalIgnoreCase))){
         try{EnsureObserverVersion();}catch{observerReady=false;}
       }
-      Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new ControlPanel(updated,observerReady));GC.KeepAlive(settingsMutex);
+      var form=new ControlPanel(updated,observerReady);
+      form.Shown+=(s,e)=>System.Threading.Tasks.Task.Run(()=>ReleaseMaintenance.Clean(InstallRoot,payloadRoot,MediaStorage.Read(StateRoot).Roots));
+      Application.Run(form);GC.KeepAlive(settingsMutex);
+    }catch(OperationCanceledException){
+      // Closing the installation chooser leaves the managed installation untouched.
     }catch(Exception e){
       if(applying||updated)MessageBox.Show(e.Message,"未能完成 Codex 开屏更新",MessageBoxButtons.OK,MessageBoxIcon.Error);
       else if(args.Length>0){Console.Error.WriteLine(e.Message);Environment.ExitCode=1;}
