@@ -63,21 +63,34 @@ try{
 
  await page.setContent(`<style>
   .fade-fixture { height:32px; background:linear-gradient(transparent, white); }
+  #top-fade { background-image:var(--app-shell-content-fade,linear-gradient(white,transparent)); }
   #footer-surface, #composer-surface { background:white; }
+  #floating-footer::before { content:""; background:linear-gradient(transparent,white); }
+  #floating-footer::after { content:""; background:white; }
  </style><main data-app-shell-main-surface>
+  <div id="top-fade" aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 bg-[image:var(--app-shell-content-fade,linear-gradient(to_bottom,currentColor,transparent))]"></div>
   <div class="thread-scroll-container">
    <div aria-hidden="true" class="pointer-events-none sticky bottom-0">
     <div id="end-fade" aria-hidden="true" class="background-fixture fade-fixture pointer-events-none absolute z-0 inset-x-0"></div>
    </div>
    <div data-thread-scroll-footer>
     <div id="footer-surface" aria-hidden="true" class="background-fixture pointer-events-none absolute z-0 bottom-0"></div>
-    <div id="composer-surface"><input aria-label="Message"></div>
+   </div>
+   <div id="floating-footer" class="pointer-events-none absolute inset-x-0 z-20 bottom-0">
+    <div data-thread-scroll-footer><div id="composer-surface"><input aria-label="Message"></div></div>
    </div>
   </div>
  </main>`);
  const fade=()=>page.locator('#end-fade').evaluate(el=>getComputedStyle(el).backgroundImage);
  const footer=()=>page.locator('#footer-surface').evaluate(el=>getComputedStyle(el).backgroundColor);
+ const topFade=()=>page.locator('#top-fade').evaluate(el=>getComputedStyle(el).backgroundImage);
+ const floatingFooter=()=>page.locator('#floating-footer').evaluate(el=>[
+   getComputedStyle(el,'::before').backgroundImage,
+   getComputedStyle(el,'::after').backgroundColor
+ ]);
  await page.evaluate(applyAppearance,{...options,glass:false,coverInput:true});
+ assert.equal(await topFade(),'none','the current header fade must clear over wallpaper');
+ assert.deepEqual(await floatingFooter(),['none','rgba(0, 0, 0, 0)'],'both layers under the floating composer must clear');
  assert.equal(await fade(),'none','separate scroll-area fade must clear with input coverage');
  assert.equal(await footer(),'rgba(0, 0, 0, 0)');
  assert.equal(await page.locator('#composer-surface').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
@@ -86,6 +99,11 @@ try{
    await page.evaluate(applyAppearance,{...options,glass:false,...state});
    assert.match(await fade(),/linear-gradient/);
    assert.equal(await footer(),'rgb(255, 255, 255)');
+   const [gradient,fill]=await floatingFooter();
+   assert.match(gradient,/linear-gradient/);
+   assert.equal(fill,'rgb(255, 255, 255)');
+   if(state.transparency===100)assert.match(await topFade(),/linear-gradient/);
+   else assert.equal(await topFade(),'none','input coverage does not control the header fade');
  }
  await page.evaluate(applyAppearance,{...options,enabled:false});
  await page.setContent('<html><body>Not a chat layout</body></html>');

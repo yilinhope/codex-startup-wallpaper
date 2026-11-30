@@ -19,7 +19,15 @@ html[data-codex-opening-background] :is([data-app-shell-main-surface], [data-app
   border-radius: 0;
   background-color: var(--color-surface, Canvas);
 }
-html[data-codex-opening-sidebar] [data-codex-opening-shared-main] {
+/* A frame-level wallpaper sits behind the workspace's decorative backing. */
+html[data-codex-opening-sidebar] [data-codex-opening-shared-main],
+html[data-codex-opening-sidebar] [data-app-shell-workspace]:has([data-codex-opening-shared-main])
+  > [data-app-shell-surface-backing] {
+  background-color: transparent !important;
+}
+/* Embedded messaging paints its own surfaces above the wallpaper. */
+html[data-codex-opening-visible] [data-app-shell-main-surface] [data-app-shell-focus-area="main"]
+  :is(.messaging-root.messaging-embedded, .messaging-root.messaging-embedded .thread-pane) {
   background-color: transparent !important;
 }
 [data-codex-opening-layer]:not([data-codex-opening-playing])::before,
@@ -70,9 +78,18 @@ html[data-codex-opening-reading] [data-app-shell-main-surface] .thread-scroll-co
   mask-composite: intersect;
 }
 
-/* The bottom fade can live in the scroll area, outside the input footer. */
+/* Codex uses separate decorative layers at both edges of the thread. */
 html[data-codex-opening-visible] [data-app-shell-main-surface] [data-app-shell-main-content-top-fade] [aria-hidden="true"]:is([class^="MainContentTopFade-"], [class*=" MainContentTopFade-"]),
+html[data-codex-opening-visible] [data-app-shell-main-surface] [aria-hidden="true"].pointer-events-none.absolute.inset-x-0.top-0[class*="bg-[image:var(--app-shell-content-fade"],
 html[data-codex-opening-input] [data-app-shell-main-surface] [data-thread-scroll-footer] [aria-hidden="true"].pointer-events-none.absolute.z-0[class*="background-"]:is(.bottom-0, .inset-x-0),
 html[data-codex-opening-input] [data-app-shell-main-surface] .thread-scroll-container [aria-hidden="true"].pointer-events-none.sticky.bottom-0 > [aria-hidden="true"].pointer-events-none.absolute.inset-x-0[class*="background-"]:is([class^="fade-"], [class*=" fade-"]) {
   background: none !important;
+}
+
+/* The floating footer paints its backdrop on the wrapper around the input. */
+html[data-codex-opening-input] [data-app-shell-main-surface] .thread-scroll-container
+  > .pointer-events-none.absolute.inset-x-0.bottom-0:has(> [data-thread-scroll-footer]) {
+  &::before, &::after {
+    background: none !important;
+  }
 }

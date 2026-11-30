@@ -58,19 +58,31 @@ try{
  const videoPage=await browser.newPage();
  await videoPage.goto('about:blank#codex-opening-wallpaper-fixture');
  await videoPage.setContent(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src blob:; media-src blob:">
+ <style>
+   .messaging-root, .messaging-root .thread-pane { background-color: white; }
+   [data-app-shell-surface-backing] { position:absolute; inset:0; background:white; pointer-events:none; }
+   [data-app-shell-focus-area], [data-app-shell-focus-area] .messaging-root,
+   [data-app-shell-focus-area] .workspace, [data-app-shell-focus-area] .thread-pane {
+     display: flex; flex-direction: column; flex: 1;
+   }
+ </style>
  <body style="margin:0"><div data-app-shell-frame style="display:flex;padding-top:36px;background:#f3ebff">
- <aside data-app-shell-left-panel-appearance style="width:200px;height:564px"><button>Native sidebar</button></aside>
- <main data-app-shell-main-surface style="width:800px;height:564px;background-color:white">
+ <aside data-app-shell-left-panel-appearance style="width:200px;height:564px"><button class="messaging-root messaging-embedded">Native sidebar</button></aside>
+ <div data-app-shell-workspace style="position:relative;width:800px">
+ <div data-app-shell-surface-backing="true" aria-hidden="true"></div>
+ <main data-app-shell-main-surface style="display:flex;flex-direction:column;isolation:isolate;width:800px;height:564px;background-color:white">
  <div data-app-shell-main-content-top-fade="visible"><div class="MainContentTopFade-fixture" aria-hidden="true" style="position:absolute;inset:40px 0 auto;height:20px;pointer-events:none;background:linear-gradient(white,transparent)"></div></div>
  <header style="position:relative;padding:12px">Thread title</header><button>Chat action</button>
- <div class="thread-scroll-container">
+ <div data-app-shell-focus-area="main">
+ <div class="messaging-root messaging-embedded"><div class="workspace"><main class="thread-pane">
+ <div class="messaging-root messaging-embedded"><div class="thread-pane thread-scroll-container">
    <div data-thread-user-message-navigation-content><p data-turn-key>Thread message</p></div>
    <div data-thread-user-message-navigation-content id="empty-thread">Empty thread</div>
  </div>
  <div data-thread-scroll-footer style="position:absolute;bottom:0;width:100%;height:86px">
    <div class="background-fixture pointer-events-none absolute z-0 bottom-0" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:white"></div>
    <input aria-label="Message" style="position:relative;display:block;width:50%;margin:18px auto">
- </div></main></div></body>`);
+ </div></div></div></main></div></div></div></main></div></div></body>`);
  const port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0]);
  const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list',{redirect:'error',signal:AbortSignal.timeout(2000)})).json();
  const endpoint=tabs.find(tab=>tab.url===videoPage.url())?.webSocketDebuggerUrl;
@@ -104,18 +116,27 @@ try{
  await videoPage.evaluate(()=>{const v=document.querySelector('video');v.currentTime=v.duration-0.2;});
  await videoPage.waitForFunction(()=>document.querySelector('video').currentTime<1);
  const shown=await videoPage.screenshot();
- await videoPage.evaluate(()=>window.__codexOpeningBackground.update({transparency:100}));
+ await videoPage.evaluate(()=>window.__codexOpeningBackground.update({transparency:40,coverSidebar:true}));
+ const shared=await videoPage.screenshot();
+ await videoPage.evaluate(()=>window.__codexOpeningBackground.update({transparency:100,coverSidebar:true}));
  assert.equal(await videoPage.locator('video').evaluate(v=>v.paused),true);
+ const embeddedSurfaces=videoPage.locator('[data-app-shell-focus-area="main"] :is(.messaging-root, .thread-pane)');
+ const surfaceColors=()=>embeddedSurfaces.evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor));
+ assert.deepEqual(await surfaceColors(),Array(4).fill('rgb(255, 255, 255)'),'hidden wallpaper restores embedded chat backgrounds');
  const hidden=await videoPage.screenshot();
  const pixels=await videoPage.evaluate(async screenshots=>{
    const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=600;const ctx=canvas.getContext('2d');
    const samples=[];
    for(const png of screenshots){const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))]));ctx.drawImage(bitmap,0,0);samples.push(ctx.getImageData(0,0,1000,600).data);bitmap.close();}
-   const difference=(left,width)=>{let count=0;for(let y=70;y<510;y+=4)for(let x=left;x<left+width;x+=4){const i=(y*1000+x)*4;if(Math.abs(samples[0][i]-samples[1][i])>8)count++;}return count;};
-   return {sidebar:difference(0,200),chat:difference(200,800)};
- },[shown.toString('base64'),hidden.toString('base64')]);
+   const difference=(image,left,width)=>{let count=0;for(let y=130;y<510;y+=4)for(let x=left;x<left+width;x+=4){const i=(y*1000+x)*4;if(Math.abs(samples[image][i]-samples[2][i])>8)count++;}return count;};
+   return {sidebar:difference(0,0,200),chat:difference(0,200,800),sharedSidebar:difference(1,0,200),sharedChat:difference(1,200,800)};
+ },[shown,shared,hidden].map(png=>png.toString('base64')));
  assert.equal(pixels.sidebar,0,'wallpaper leaves rendered sidebar pixels untouched');
  assert.ok(pixels.chat>1000,'video actually paints behind chat');
+ assert.ok(pixels.sharedSidebar>100,'shared video paints behind the sidebar');
+ assert.ok(pixels.sharedChat>1000,'the workspace backing must not obscure shared wallpaper pixels behind chat');
+ const backing=()=>videoPage.locator('[data-app-shell-surface-backing]').evaluate(el=>getComputedStyle(el).backgroundColor);
+ assert.equal(await backing(),'rgb(255, 255, 255)','hidden wallpaper restores the native workspace backing');
  await videoPage.evaluate(()=>window.__codexOpeningBackground.update({transparency:40}));
  await videoPage.waitForFunction(()=>!document.querySelector('video').paused);
  assert.equal(await videoPage.locator('video').getAttribute('src'),original,'changing transparency does not reload the video');
@@ -126,7 +147,10 @@ try{
    return {bounds:[box.x,box.y,box.width,box.height],bottom:style('.background-fixture').backgroundColor,top:style('.MainContentTopFade-fixture').backgroundImage,blur:style('video').filter};
  },{coverInput,coverSidebar,glass});
  assert.deepEqual(await coverage(true,false),{bounds:[200,36,800,564],bottom:'rgba(0, 0, 0, 0)',top:'none',blur:'none'});
+ assert.equal(await backing(),'rgb(255, 255, 255)','chat-only wallpaper paints in front of the native backing');
  assert.deepEqual(await coverage(false,true),{bounds:[0,36,1000,564],bottom:'rgb(255, 255, 255)',top:'none',blur:'none'});
+ assert.deepEqual(await surfaceColors(),Array(4).fill('rgba(0, 0, 0, 0)'),'shared wallpaper shows through all embedded chat surfaces');
+ assert.equal(await videoPage.getByRole('button',{name:'Native sidebar'}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
  assert.deepEqual(await coverage(true,true,true),{bounds:[0,36,1000,564],bottom:'rgba(0, 0, 0, 0)',top:'none',blur:'blur(5px) saturate(0.94)'});
  assert.equal(await videoPage.locator('video').count(),1);
  assert.equal(await videoPage.locator('video').getAttribute('src'),original,'coverage shares the already loaded video');
@@ -161,7 +185,9 @@ try{
  assert.equal(unavailable.applied,false,'a video error without an image restores the native surface');
  await writeFile(join(videoDir,badName),Buffer.alloc(bad.length));await assert.rejects(wallpaperVideoPath(state,badId),/changed/);
  await videoPage.evaluate(applyAppearance,{...dynamic,enabled:false});
- assert.equal(await videoPage.locator('main').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
+ assert.equal(await backing(),'rgb(255, 255, 255)','disabling wallpaper restores the native workspace backing');
+ assert.deepEqual(await surfaceColors(),Array(4).fill('rgb(255, 255, 255)'),'disabling wallpaper restores the native chat backgrounds');
+ assert.equal(await videoPage.locator('[data-app-shell-main-surface]').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
  assert.notEqual(await videoPage.locator('.MainContentTopFade-fixture').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
  console.log('PASS: real CDP video handoff, coverage and glass, native controls, both editions, visibility, fallback and cleanup');
 }finally{client?.close();await browser.close();}
